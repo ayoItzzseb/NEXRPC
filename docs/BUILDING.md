@@ -16,9 +16,19 @@ msbuild .\CustomRPC.sln /restore /m /p:Configuration=Release /p:Platform="Any CP
 
 The legacy output assembly is expected at `CustomRPC\bin\Release\CustomRP.exe`. The executable is still named `CustomRP.exe` to avoid an unplanned break in current identity and configuration behavior; renaming is part of the migration plan, not a completed change.
 
+## Tests
+
+The `NEXRPC.Tests` project targets .NET Framework 4.8 and currently covers bounded XML preset parsing and validation. On Windows with the .NET SDK installed, run:
+
+```powershell
+dotnet test .\NEXRPC.Tests\NEXRPC.Tests.csproj --configuration Release --verbosity minimal
+```
+
+The suite is intentionally focused on behavior extracted from the UI so it can be exercised without launching the WinForms application. It does not replace Windows runtime, Discord IPC, installer, or upgrade testing.
+
 ## CI
 
-`.github/workflows/windows-build.yml` runs this solution build on Windows for pushes, pull requests, and manual dispatch, then uploads the output directory for seven days. This workflow provides a build check only; there is no automated test project yet. Its success status must be checked in GitHub before reporting the project as building successfully.
+`.github/workflows/windows-build.yml` builds the solution and runs `NEXRPC.Tests` on Windows for pushes, pull requests, and manual dispatch, then uploads the application output directory for seven days. Its success status must be checked in GitHub before reporting the current revision as building and passing tests.
 
 ## Installer and release
 
