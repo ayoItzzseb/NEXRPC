@@ -228,7 +228,7 @@ namespace CustomRPC
                                 throw new InvalidDataException("The downloaded package size does not match release metadata.");
 
                             using (Stream source = await response.Content.ReadAsStreamAsync())
-                            using (var destination = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None,
+                            using (var destination = new FileStream(path, System.IO.FileMode.CreateNew, FileAccess.Write, FileShare.None,
                                 81920, FileOptions.Asynchronous | FileOptions.SequentialScan))
                             using (SHA256 hash = SHA256.Create())
                             {
@@ -336,9 +336,10 @@ namespace CustomRPC
                     StateAction = StateActionVerify
                 };
 
-                uint status = WinVerifyTrust(IntPtr.Zero, ref GenericVerifyV2, ref trustData);
+                Guid actionId = GenericVerifyV2;
+                uint status = WinVerifyTrust(IntPtr.Zero, ref actionId, ref trustData);
                 trustData.StateAction = StateActionClose;
-                WinVerifyTrust(IntPtr.Zero, ref GenericVerifyV2, ref trustData);
+                WinVerifyTrust(IntPtr.Zero, ref actionId, ref trustData);
 
                 return status == 0;
             }
