@@ -180,14 +180,20 @@ namespace CustomRPC
             {
                 try
                 {
-                    using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.None))
+                    using (var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous))
                     {
                         client.Connect(connectTimeoutMilliseconds);
-                        client.ReadTimeout = 1500;
                         client.Write(header, 0, header.Length);
                         client.Write(payload, 0, payload.Length);
                         client.Flush();
-                        return client.ReadByte() == 1;
+                        byte[] acknowledgement = new byte[1];
+                        using (var responseTimeout = new CancellationTokenSource())
+                        {
+                            responseTimeout.CancelAfter(1500);
+                            int bytesRead = client.ReadAsync(acknowledgement, 0, 1, responseTimeout.Token)
+                                .GetAwaiter().GetResult();
+                            return bytesRead == 1 && acknowledgement[0] == 1;
+                        }
                     }
                 }
                 catch (IOException)
@@ -201,6 +207,10 @@ namespace CustomRPC
                         return false;
                 }
                 catch (UnauthorizedAccessException)
+                {
+                    return false;
+                }
+                catch (OperationCanceledException)
                 {
                     return false;
                 }
