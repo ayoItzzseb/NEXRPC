@@ -20,9 +20,6 @@ namespace CustomRPC
             if (input == null)
                 throw new ArgumentNullException(nameof(input));
 
-            if (input.CanSeek && input.Length > MaximumFileBytes)
-                throw new InvalidDataException("The preset file is larger than the 1 MiB import limit.");
-
             var readerSettings = new XmlReaderSettings
             {
                 DtdProcessing = DtdProcessing.Prohibit,
@@ -33,14 +30,39 @@ namespace CustomRPC
             };
 
             Preset preset;
-            using (var reader = XmlReader.Create(input, readerSettings))
+            using (var boundedInput = new MemoryStream())
             {
-                var serializer = new XmlSerializer(typeof(Preset)); // Preserve the existing XML preset format.
-                preset = (Preset)serializer.Deserialize(reader);
+                CopyWithLimit(input, boundedInput);
+                boundedInput.Position = 0;
+
+                using (var reader = XmlReader.Create(boundedInput, readerSettings))
+                {
+                    var serializer = new XmlSerializer(typeof(Preset)); // Preserve the existing XML preset format.
+                    preset = (Preset)serializer.Deserialize(reader);
+                }
             }
 
             Validate(preset);
             return preset;
+        }
+
+        private static void CopyWithLimit(Stream input, Stream output)
+        {
+            byte[] buffer = new byte[8192];
+            long totalBytes = 0;
+
+            while (true)
+            {
+                int read = input.Read(buffer, 0, buffer.Length);
+                if (read == 0)
+                    return;
+
+                totalBytes += read;
+                if (totalBytes > MaximumFileBytes)
+                    throw new InvalidDataException("The preset file is larger than the 1 MiB import limit.");
+
+                output.Write(buffer, 0, read);
+            }
         }
 
         private static void Validate(Preset preset)
