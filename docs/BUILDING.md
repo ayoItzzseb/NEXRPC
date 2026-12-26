@@ -18,7 +18,7 @@ The legacy output assembly is expected at `CustomRPC\bin\Release\CustomRP.exe`. 
 
 ## Tests
 
-The `NEXRPC.Tests` project targets .NET Framework 4.8 and currently covers bounded XML preset parsing and validation. First build the solution as above, then run the built test assembly from a Windows Developer Command Prompt:
+The `NEXRPC.Tests` project targets .NET Framework 4.8 and currently contains six focused tests for bounded XML preset parsing/validation and the default-off crash-report preference. First build the solution as above, then run the built test assembly from a Windows Developer Command Prompt:
 
 ```powershell
 dotnet vstest .\NEXRPC.Tests\bin\Release\net48\NEXRPC.Tests.dll --logger:console
