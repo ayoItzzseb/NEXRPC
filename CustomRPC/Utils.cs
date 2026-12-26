@@ -14,12 +14,6 @@ namespace CustomRPC
     /// </remarks>
     public static class WinApi
     {
-        [DllImport("user32")]
-        public static extern int RegisterWindowMessage(string message);
-
-        [DllImport("user32")]
-        public static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wparam, IntPtr lparam);
-
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 

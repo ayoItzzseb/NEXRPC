@@ -2,10 +2,13 @@
 using Microsoft.AppCenter.Analytics;
 using Microsoft.AppCenter.Crashes;
 using System;
+using System.Collections.Generic;
 using System.Configuration;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Diagnostics;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -19,22 +22,13 @@ namespace CustomRPC
         /// </summary>
         public static Mutex AppMutex { get; private set; }
         /// <summary>
-        /// Path to IPC data file.
+        /// Name of the current-user named pipe used to communicate with the primary instance.
         /// </summary>
-        public static string IPCPath { get; private set; }
+        private static string IpcPipeName { get; set; }
         /// <summary>
         /// <see langword="True"/> if the user started the app with the --second-instance command line argument.
         /// </summary>
         public static bool IsSecondInstance { get; private set; }
-        /// <summary>
-        /// Window message responsible for opening the already working instance in case user opens another one.
-        /// </summary>
-        public static int WM_SHOWFIRSTINSTANCE { get; private set; }
-        /// <summary>
-        /// Window message responsible for opening the already working instance and pushing a preset to import in it.
-        /// </summary>
-        public static int WM_IMPORTPRESET { get; private set; }
-
         /// <summary>
         /// Main entry point for the application.
         /// </summary>
@@ -89,35 +83,47 @@ namespace CustomRPC
                 else if (arg == "--silent-import" || arg == "-s")
                     isSilent = true;
                 else if (File.Exists(arg))
-                    presetFile = arg;
+                    presetFile = Path.GetFullPath(arg);
             }
 
-            WM_SHOWFIRSTINSTANCE = WinApi.RegisterWindowMessage("WM_SHOWFIRSTINSTANCE|" + mutexName);
-            WM_IMPORTPRESET = WinApi.RegisterWindowMessage("WM_IMPORTPRESET|" + mutexName);
+            string userSid = WindowsIdentity.GetCurrent().User.Value;
+            IpcPipeName = SingleInstanceIpc.CreatePipeName(userSid, mutexName, Process.GetCurrentProcess().SessionId);
 
             AppMutex = new Mutex(true, mutexName, out bool createdNew);
-            IPCPath = Path.GetTempPath() + mutexName + ".pipe";
 
             if (!createdNew)
             {
-                if (!isSilent)
-                    WinApi.PostMessage(new IntPtr(0xffff), WM_SHOWFIRSTINSTANCE, IntPtr.Zero, IntPtr.Zero);
-
-                if (presetFile != null)
+                if (presetFile != null || !isSilent)
                 {
-                    try
-                    {
-                        File.WriteAllText(IPCPath, presetFile);
-                        WinApi.PostMessage(new IntPtr(0xffff), WM_IMPORTPRESET, IntPtr.Zero, IntPtr.Zero);
-                    }
-                    catch
-                    {
-                        MessageBox.Show(Strings.errorInvalidPresetFile, Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    }
+                    IpcRequest request = presetFile == null
+                        ? IpcRequest.Activate()
+                        : IpcRequest.ImportPreset(presetFile, !isSilent);
+                    if (!SingleInstanceIpc.Send(IpcPipeName, request))
+                        MessageBox.Show("The running NEXRP instance did not respond. Please try again.", Strings.error,
+                            MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
 
                 return;
             }
+
+            MainForm mainForm = null;
+            var pendingRequests = new Queue<IpcRequest>();
+            var requestLock = new object();
+            var ipcServer = new SingleInstanceIpcServer(IpcPipeName, request =>
+            {
+                lock (requestLock)
+                {
+                    if (mainForm == null)
+                    {
+                        if (pendingRequests.Count >= 32)
+                            throw new InvalidOperationException("The IPC startup queue is full.");
+                        pendingRequests.Enqueue(request);
+                    }
+                    else
+                        DispatchIpcRequest(mainForm, request);
+                }
+            });
+            ipcServer.Start();
 
             var settings = Properties.Settings.Default;
 
@@ -142,6 +148,7 @@ namespace CustomRPC
                     Application.Restart();
                 }
 
+                ipcServer.Dispose();
                 return;
             }
 
@@ -222,8 +229,15 @@ namespace CustomRPC
                 }
                 // If you want to enable AppCenter, create a .appSecret file in the CustomRPC\CustomRPC folder
 
-                IntPtr _ = new MainForm(presetFile).Handle; // Terrible, yet allows to fully initialize the form without showing it first
-                Application.Run();
+                var initializedForm = new MainForm(presetFile);
+                IntPtr _ = initializedForm.Handle; // Initialize the form before running the message loop.
+                lock (requestLock)
+                {
+                    mainForm = initializedForm;
+                    while (pendingRequests.Count > 0)
+                        DispatchIpcRequest(mainForm, pendingRequests.Dequeue());
+                }
+                Application.Run(mainForm);
             }
             catch (Exception ex)
             {
@@ -270,10 +284,24 @@ namespace CustomRPC
             }
             finally
             {
+                ipcServer.Dispose();
                 Utils.SaveSettings();
             }
 
             GC.KeepAlive(AppMutex);
+        }
+
+        private static void DispatchIpcRequest(MainForm form, IpcRequest request)
+        {
+            try
+            {
+                if (form != null && !form.IsDisposed && form.IsHandleCreated)
+                    form.BeginInvoke(new Action(() => form.HandleIpcRequest(request)));
+            }
+            catch (InvalidOperationException)
+            {
+                // The message loop may be shutting down while a second process connects.
+            }
         }
     }
 }

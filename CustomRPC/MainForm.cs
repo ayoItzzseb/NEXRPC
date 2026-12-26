@@ -467,21 +467,41 @@ namespace CustomRPC
         /// </summary>
         protected override void WndProc(ref Message message)
         {
-            if (message.Msg == Program.WM_SHOWFIRSTINSTANCE)
-            {
-                MaximizeFromTray();
-            }
-            else if (message.Msg == Program.WM_IMPORTPRESET)
-            {
-                LoadPreset(File.ReadAllText(Program.IPCPath));
-            }
-            else if (message.Msg == 0x0016) // WM_ENDSESSION
+            if (message.Msg == 0x0016) // WM_ENDSESSION
             {
                 Utils.SaveSettings();
                 Application.Exit();
             }
 
             base.WndProc(ref message);
+        }
+
+        /// <summary>
+        /// Handles a validated request received from another process belonging to this user.
+        /// </summary>
+        public void HandleIpcRequest(IpcRequest request)
+        {
+            if (request == null || IsDisposed)
+                return;
+
+            if (InvokeRequired)
+            {
+                try
+                {
+                    BeginInvoke(new Action(() => HandleIpcRequest(request)));
+                }
+                catch (InvalidOperationException)
+                {
+                    // Ignore a request arriving as the form is shutting down.
+                }
+                return;
+            }
+
+            if (request.ShouldActivate)
+                MaximizeFromTray();
+
+            if (request.PresetPath != null)
+                LoadPreset(request.PresetPath);
         }
 
         /// <summary>
