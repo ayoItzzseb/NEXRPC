@@ -167,7 +167,7 @@ namespace CustomRPC
         /// <summary>
         /// GitHub client used for fetching all the releases of the app.
         /// </summary>
-        GitHubClient githubClient = new GitHubClient(new ProductHeaderValue("CustomRP"));
+        GitHubClient githubClient = new GitHubClient(new ProductHeaderValue("NEXRP"));
         /// <summary>
         /// Latest release of the app available for downloading.
         /// </summary>
@@ -597,8 +597,8 @@ namespace CustomRPC
             // Fetching all releases
             try
             {
-                releases = await githubClient.Repository.Release.GetAll("maximmax42", "Discord-CustomRP");
-                latestRelease = releases[0];
+                releases = await githubClient.Repository.Release.GetAll(
+                    UpdateArtifactDownloader.RepositoryOwner, UpdateArtifactDownloader.RepositoryName);
             }
             catch (Exception e)
             {
@@ -608,6 +608,15 @@ namespace CustomRPC
                 return;
             }
 
+            if (releases == null || releases.Count == 0)
+            {
+                latestRelease = null;
+                if (manual)
+                    MessageBox.Show(this, Strings.noUpdatesFound, Strings.information, MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1);
+                return;
+            }
+
+            latestRelease = releases[0];
             string latestStr = latestRelease.TagName;
 
             if (latestStr == settings.ignoreVersion && !manual)
@@ -678,25 +687,42 @@ namespace CustomRPC
             if (latestRelease == null)
                 return; // Probably shouldn't happen, but just in case
 
-            // Check whether the application is installed or used as a portable app
-            int fileType = Application.StartupPath.EndsWith("Roaming\\CustomRP") ? 0 : 1; // 0 is exe, 1 is zip
-
-            var wc = new WebClient();
-            var exec = Path.Combine(Path.GetTempPath(), Path.ChangeExtension(
-                Path.GetRandomFileName(), Path.GetExtension(latestRelease.Assets[fileType].Name)));
-
-            wc.DownloadProgressChanged += DownloadProgress;
+            // Check whether the application is installed or used as a portable app.
+            bool portable = !Application.StartupPath.EndsWith("Roaming\\CustomRP", StringComparison.OrdinalIgnoreCase);
+            ReleaseAsset selectedAsset = null;
+            string verifiedArtifactPath = null;
 
             while (true)
             {
                 try
                 {
-                    await wc.DownloadFileTaskAsync(latestRelease.Assets[fileType].BrowserDownloadUrl, exec);
+                    selectedAsset = UpdateArtifactDownloader.SelectAsset(latestRelease.Assets, portable);
+                    string expectedDigest = await UpdateArtifactDownloader.GetAssetDigestAsync(selectedAsset.Id);
+                    string extension = portable ? ".zip" : ".exe";
+                    verifiedArtifactPath = await UpdateArtifactDownloader.DownloadAndVerifyAsync(
+                        selectedAsset.BrowserDownloadUrl, expectedDigest, selectedAsset.Size, extension, DownloadProgress);
 
-                    if (fileType == 1) // Open up app's folder for ease of manual update
-                        Process.Start(Application.StartupPath);
+                    if (!portable && !AuthenticodeVerifier.IsTrustedSigned(verifiedArtifactPath))
+                        throw new InvalidDataException("The downloaded installer has an invalid Authenticode signature.");
 
-                    Process.Start(exec);
+                    if (portable)
+                    {
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = "explorer.exe",
+                            Arguments = "/select,\"" + verifiedArtifactPath + "\"",
+                            UseShellExecute = true
+                        });
+                    }
+                    else
+                    {
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = verifiedArtifactPath,
+                            WorkingDirectory = Application.StartupPath,
+                            UseShellExecute = false
+                        });
+                    }
 
                     Application.Exit();
                     break;
@@ -705,19 +731,21 @@ namespace CustomRPC
                 {
                     try
                     {
-                        if (File.Exists(exec))
-                            File.Delete(exec);
+                        if (!string.IsNullOrEmpty(verifiedArtifactPath) && File.Exists(verifiedArtifactPath))
+                            File.Delete(verifiedArtifactPath);
                     }
                     catch
                     {
                     }
+                    verifiedArtifactPath = null;
 
                     var result = MessageBox.Show(this, Strings.errorUpdateFailed, Strings.error, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1);
 
                     if (result == DialogResult.Yes)
                         continue;
-                    else if (result == DialogResult.No)
-                        Utils.OpenInBrowser(latestRelease.Assets[fileType].BrowserDownloadUrl);
+                    else if (result == DialogResult.No && selectedAsset != null)
+                        Utils.OpenInBrowser("https://github.com/" + UpdateArtifactDownloader.RepositoryOwner + "/"
+                            + UpdateArtifactDownloader.RepositoryName + "/releases/latest");
 
                     downloadUpdateToolStripMenuItem.Enabled = true;
                     downloadUpdateToolStripMenuItem.Text = res.GetString("downloadUpdateToolStripMenuItem.Text");
@@ -730,9 +758,12 @@ namespace CustomRPC
         /// <summary>
         /// Provides visual feedback for downloading.
         /// </summary>
-        private void DownloadProgress(object sender, DownloadProgressChangedEventArgs e)
+        private void DownloadProgress(int percentage)
         {
-            downloadUpdateToolStripMenuItem.Text = e.ProgressPercentage.ToString() + "%";
+            if (IsDisposed || downloadUpdateToolStripMenuItem.IsDisposed)
+                return;
+
+            downloadUpdateToolStripMenuItem.Text = percentage.ToString(CultureInfo.InvariantCulture) + "%";
         }
 
         /// <summary>
