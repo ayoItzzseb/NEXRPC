@@ -1,32 +1,13 @@
-CustomRP collects this non-personal information during the usage of the app:
-- OS Version
-- OS Language
-- Device Model (laptop or motherboard)
-- Country based on OS settings (does not use geolocation)
-- App Version
+NEXRP Privacy Notice — development baseline
 
-As well as these user interactions:
-- Connected to Discord
-- Disconnected from Discord
-- Connection error (wrong ID, etc)
-- Connection failure (Discord isn't running, etc)
-- Updated presence:
-  - Does it have party?
-  - What timestamp type is used?
-  - Does it have big image set?
-  - Does it have small image set?
-  - How many buttons are set?
-- New version was ignored:
-  - Which version?
-- Saved a preset
-- Loaded a preset
-- Clicked on a translator menu item:
-  - Name of the translator
-  - URL of the translator
-- Opened pipe select window
-- Opened about window
+This text describes the current source code, not previously distributed binaries or future releases. App Center is started only if a maintainer supplies a build-time secret. When configured, the application uses App Center Analytics and Crashes. The tracked source contains only a placeholder secret.
 
-Crash reports send your settings (except ID) to help understand the cause of the crash.
+The application records usage events such as Discord connection outcomes, presence updates (including whether party data, images, or buttons are configured), preset actions, and selected interface interactions. Provider-side SDK collection follows Microsoft App Center's service terms and configuration.
 
-This information is collected to understand how the application is used, improve features and catch unexpected crashes as soon as they appear. The information is stored in the Microsoft App Center for 90 days and is not shared with any third parties.
-Users can opt out at any time in the Settings menu.
+When a crash report is created, the application attaches serialized settings except the field named "id" and a daily log with lines containing "applicationID" filtered out. Settings can contain user-entered presence text, URLs, image keys, and other configuration; crash attachments can therefore include user-generated content.
+
+The first-run prompt and Settings toggle control the Analytics SDK. In the current source, that toggle does not call a crash-reporting disable API. Do not treat it as a verified opt-out from crash reporting if App Center is configured. This is a known issue and must be fixed before an NEXRP release.
+
+The repository privacy policy previously stated a 28-day retention period, while an older installer text stated 90 days. Source code does not verify provider-side retention. No retention period or "not shared with third parties" guarantee is made here. App Center Analytics and Diagnostics support is currently scheduled by Microsoft to continue until March 31, 2027; the project must select a supported approach or remove telemetry before that date.
+
+For privacy questions, use the repository's GitHub issue process. Do not post application IDs, preset contents, crash logs, or private configuration in public issues.

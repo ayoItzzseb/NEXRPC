@@ -1,33 +1,25 @@
-# Privacy Policy
-CustomRP collects this non-personal information during the usage of the app:
-- OS Version
-- OS Language
-- Device Model (laptop or motherboard)
-- Country based on OS settings (does not use geolocation)
-- App Version
+# Privacy notice (development baseline)
 
-As well as these user interactions:
-- Connection status to Discord
-- Connection errors (wrong ID, etc)
-- Connection failure (Discord isn't running, etc)
-- Updated presence:
-  - Does it have party?
-  - What timestamp type is used?
-  - Does it have a big image set?
-  - Does it have a small image set?
-  - How many buttons are set?
-- New version was ignored:
-  - Which version?
-- Saved a preset
-- Loaded a preset
-- Clicked on a supporter/translator menu item:
-  - Name of the supporter/translator
-  - URL of the supporter/translator
-- Opened "Pipe select" window
-- Opened "About" window
+This notice describes behavior visible in the current source tree; it is not a guarantee about third-party binaries or future NEXRP releases. The project is derived from Discord CustomRP and retains its App Center integration during this migration.
 
-Crash reports send your settings (except ID) to help understand the cause of the crash.
+## When data is sent
 
-This information is collected to understand how the application is used, improve features and catch unexpected crashes as soon as they appear. The information is stored in the Microsoft App Center for 28 days and is not shared with any third parties.
+The tracked `CustomRPC/AppCenterSecret.cs` contains a placeholder. `Program.Main` calls `AppCenter.Start` only when a build-time App Center secret has been inserted. The build helper `CustomRPC/AppSecret.ps1` reads an ignored local `.appSecret` file for that purpose. Therefore, the source checkout as committed does not start App Center unless a maintainer supplies a secret. This alone does not establish how any previously published CustomRP binary was configured.
 
-**Users can opt out at any time in the Settings menu.**
+When App Center is enabled, the application uses its Analytics and Crashes SDKs. The code tracks product usage events such as connection outcomes, presence updates (including whether images/buttons/party data are configured), preset actions, and some UI interactions. The SDK provider receives telemetry according to its configuration and service terms; consult Microsoft App Center documentation for SDK-level collection details.
+
+For crash reports, the application constructs attachments containing serialized user settings except the field named `id`, plus a log file with lines containing `applicationID` filtered out. Settings include user-entered presence text, URLs, image keys and other preferences. Crash attachments can therefore contain user-generated content; they are not limited to anonymous technical settings.
+
+## Consent and opt-out status
+
+The first-run prompt controls the analytics preference. The Settings menu calls `Analytics.SetEnabledAsync` when that preference changes. In the current source, this path does **not** call the equivalent crash-reporting opt-out API. As a result, do not treat the Analytics toggle as a verified opt-out from crash reporting when App Center is enabled. This is a known privacy issue that must be fixed before a NEXRP release.
+
+The upstream repository privacy text stated 28-day retention, while the older installer privacy text stated 90 days. The source does not independently verify provider-side retention, so neither duration is repeated as a guarantee. The installer’s bundled policy has been updated to remove this contradiction.
+
+Microsoft currently states that App Center Analytics and Diagnostics support will continue until the end of March 2027. The project must choose a supported replacement or remove the integration before that date; an alternative designed for mobile applications should not be assumed to support this Windows desktop application without validation. See Microsoft's [official retirement notice](https://learn.microsoft.com/en-us/appcenter/retirement).
+
+## Current project direction
+
+The modernization roadmap calls for consent-based controls covering each telemetry category, no collection of user-generated presence content by default, crash attachments minimized to diagnostic data, clear disclosure of recipient/retention, and tests proving opt-out behavior. Until then, builders who do not intend to use App Center should leave the tracked placeholder intact and not provide a private `.appSecret`.
+
+For questions or to report a privacy issue, use the repository's GitHub issue process. Do not include your Discord application ID, preset contents, or other private configuration in a public issue.

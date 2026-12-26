@@ -230,19 +230,18 @@ namespace CustomRPC
                 errMsg.AppendLine(ex.ToString());
                 errMsg.AppendLine();
 
-                // This loop ensures writing to the file
-                bool error = true;
-                while (error)
+                // Retry briefly if the log file is temporarily unavailable, but never spin forever.
+                for (int attempt = 0; attempt < 5; attempt++)
                 {
                     try
                     {
                         File.AppendAllText(Application.StartupPath + "\\crash.log", errMsg.ToString());
-                        error = false;
+                        break;
                     }
                     catch
                     {
-                        System.Threading.Tasks.Task.Delay(100);
-                        error = true;
+                        if (attempt < 4)
+                            Thread.Sleep(100);
                     }
                 }
 

@@ -1,0 +1,31 @@
+name: Windows build
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Build solution
+        run: msbuild CustomRPC.sln /restore /m /p:Configuration=Release /p:Platform="Any CPU" /verbosity:minimal
+
+      - name: Upload build output for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: nexrp-windows-build
+          path: CustomRPC/bin/Release/
+          if-no-files-found: error
+          retention-days: 7
