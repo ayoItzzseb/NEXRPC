@@ -23,7 +23,7 @@ jobs:
         run: msbuild CustomRPC.sln /restore /m /p:Configuration=Release /p:Platform="Any CPU" /verbosity:minimal
 
       - name: Run tests
-        run: msbuild NEXRPC.Tests/NEXRPC.Tests.csproj /restore /t:VSTest /p:Configuration=Release /verbosity:minimal
+        run: dotnet vstest NEXRPC.Tests/bin/Release/net48/NEXRPC.Tests.dll --logger:console
 
       - name: Upload build output for inspection
         uses: actions/upload-artifact@v4

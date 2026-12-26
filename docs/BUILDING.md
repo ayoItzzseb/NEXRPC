@@ -18,10 +18,10 @@ The legacy output assembly is expected at `CustomRPC\bin\Release\CustomRP.exe`. 
 
 ## Tests
 
-The `NEXRPC.Tests` project targets .NET Framework 4.8 and currently covers bounded XML preset parsing and validation. Run it from a Windows Developer Command Prompt with Visual Studio MSBuild:
+The `NEXRPC.Tests` project targets .NET Framework 4.8 and currently covers bounded XML preset parsing and validation. First build the solution as above, then run the built test assembly from a Windows Developer Command Prompt:
 
 ```powershell
-msbuild .\NEXRPC.Tests\NEXRPC.Tests.csproj /restore /t:VSTest /p:Configuration=Release /verbosity:minimal
+dotnet vstest .\NEXRPC.Tests\bin\Release\net48\NEXRPC.Tests.dll --logger:console
 ```
 
 The suite is intentionally focused on behavior extracted from the UI so it can be exercised without launching the WinForms application. It does not replace Windows runtime, Discord IPC, installer, or upgrade testing.
