@@ -1211,29 +1211,30 @@ namespace CustomRPC
         /// <param name="url">The URL to open.</param>
         public static void OpenInBrowser(string url)
         {
-            bool success = false;
+            string normalized;
+            if (!HttpUrlValidator.TryNormalize(url, 4096, out normalized))
+            {
+                MessageBox.Show(MainForm.ActiveForm, Strings.errorOpeningURL, Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
 
             try
             {
-                Process.Start("explorer", url);
-                success = true;
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = normalized,
+                    UseShellExecute = true
+                });
+                return;
             }
             catch { }
-
-            if (success)
-                return;
 
             try
             {
-                Process.Start(url);
-                success = true;
+                Clipboard.SetText(normalized);
             }
             catch { }
 
-            if (success)
-                return;
-
-            Clipboard.SetText(url);
             MessageBox.Show(MainForm.ActiveForm, Strings.errorOpeningURL, Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 

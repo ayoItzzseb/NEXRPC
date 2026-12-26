@@ -920,30 +920,17 @@ namespace CustomRPC
 
             string ProcessURL(string url, int maxLength)
             {
-                if (string.IsNullOrEmpty(url))
-                    return url;
+                string normalized;
+                if (!HttpUrlValidator.TryNormalize(url, maxLength, out normalized))
+                    throw new InvalidOperationException(Strings.errorInvalidURL);
 
-                if (!url.Contains("://"))
-                    url = "https://" + url;
-
-                try
-                {
-                    if (Uri.TryCreate(url, UriKind.Absolute, out tempUri))
-                        url = tempUri.AbsoluteUri.Replace(tempUri.Host, tempUri.IdnHost);
-                }
-                catch
-                {
-                    // Sometimes TryCreate throws errors, even when it's not supposed to, so we can just let it fail quietly
-                }
-
-                return url.Substring(0, Math.Min(maxLength, url.Length));
+                return normalized;
             }
-
-            settings.detailsURL = ProcessURL(settings.detailsURL, textBoxDetailsURL.MaxLength);
-            settings.stateURL = ProcessURL(settings.stateURL, textBoxStateURL.MaxLength);
 
             try
             {
+                settings.detailsURL = ProcessURL(settings.detailsURL, textBoxDetailsURL.MaxLength);
+                settings.stateURL = ProcessURL(settings.stateURL, textBoxStateURL.MaxLength);
                 rp.DetailsUrl = settings.detailsURL;
                 rp.StateUrl = settings.stateURL;
             }
@@ -1015,14 +1002,13 @@ namespace CustomRPC
 
             buttonsList.Clear();
 
-            settings.button1URL = ProcessURL(settings.button1URL, textBoxButton1URL.MaxLength);
-            settings.button2URL = ProcessURL(settings.button2URL, textBoxButton2URL.MaxLength);
-
-            Utils.SaveSettings();
-
             // This try block technically isn't necessary, except if you screw up URL field processing (ask me how I know)
             try
             {
+                settings.button1URL = ProcessURL(settings.button1URL, textBoxButton1URL.MaxLength);
+                settings.button2URL = ProcessURL(settings.button2URL, textBoxButton2URL.MaxLength);
+                Utils.SaveSettings();
+
                 if (settings.button1Text != "" && settings.button1URL != "")
                     buttonsList.Add(new DButton()
                     {
