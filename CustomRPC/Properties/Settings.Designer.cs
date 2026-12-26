@@ -434,6 +434,18 @@ namespace CustomRPC.Properties {
         [global::System.Configuration.UserScopedSettingAttribute()]
         [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
         [global::System.Configuration.DefaultSettingValueAttribute("False")]
+        public bool crashReports {
+            get {
+                return ((bool)(this["crashReports"]));
+            }
+            set {
+                this["crashReports"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("False")]
         public bool analyticsAskedConsent {
             get {
                 return ((bool)(this["analyticsAskedConsent"]));

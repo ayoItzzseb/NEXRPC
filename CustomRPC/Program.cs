@@ -217,6 +217,8 @@ namespace CustomRPC
                 if (AppCenterSecret.Value != "{app secret}")
                 {
                     AppCenter.Start(AppCenterSecret.Value, typeof(Analytics), typeof(Crashes));
+                    Analytics.SetEnabledAsync(settings.analytics);
+                    Crashes.SetEnabledAsync(settings.crashReports);
                 }
                 // If you want to enable AppCenter, create a .appSecret file in the CustomRPC\CustomRPC folder
 

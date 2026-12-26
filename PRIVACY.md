@@ -19,11 +19,11 @@ When App Center is enabled, the application starts its Analytics and Crashes SDK
 
 The upstream policy also disclosed OS version, OS language, device model, country derived from OS settings, and app version. The current startup code sets the App Center country code from the local OS region; SDK/provider-level device metadata and retention must be confirmed against the configured service account and Microsoft SDK documentation.
 
-For crash reports, the application constructs attachments containing serialized user settings except the field named `id`, plus a daily log with lines containing `applicationID` filtered out. Settings include user-entered presence text, URLs, image keys and other preferences. Crash attachments can therefore contain user-generated content; they are not limited to anonymous technical settings.
+Crash reports are disabled by default through a separate **Allow Crash Reports** setting. If the user enables it and App Center is configured, the application constructs attachments containing serialized user settings except the field named `id`, plus a daily log with lines containing `applicationID` filtered out. Settings include user-entered presence text, URLs, image keys and other preferences. Crash attachments can therefore contain user-generated content; they are not limited to anonymous technical settings.
 
 ## Consent and opt-out status
 
-The first-run prompt controls the analytics preference. The Settings menu calls `Analytics.SetEnabledAsync` when that preference changes. In the current source, this path does **not** call the equivalent crash-reporting opt-out API. As a result, do not treat the Analytics toggle as a verified opt-out from crash reporting when App Center is enabled. This is a known privacy issue that must be fixed before a NEXRP release.
+The first-run prompt and **Allow Analytics** setting control Analytics. Crash collection has a separate **Allow Crash Reports** setting, persisted as `crashReports`, which defaults to `false`; its menu handler calls `Crashes.SetEnabledAsync` only when the App Center SDK is configured. A user who allows Analytics has not automatically opted into crash reporting. The SDK/API behavior is based on Microsoft's [Windows App Center Crashes documentation](https://learn.microsoft.com/en-us/appcenter/sdk/crashes/wpf-winforms); runtime consent and report contents still require Windows verification.
 
 The upstream repository privacy text stated 28-day retention, while the older installer privacy text stated 90 days. The source does not independently verify provider-side retention, so neither duration is repeated as a guarantee. The installer’s bundled policy has been updated to remove this contradiction.
 
@@ -31,6 +31,6 @@ Microsoft currently states that App Center Analytics and Diagnostics support wil
 
 ## Current project direction
 
-The modernization roadmap calls for consent-based controls covering each telemetry category, no collection of user-generated presence content by default, crash attachments minimized to diagnostic data, clear disclosure of recipient/retention, and tests proving opt-out behavior. Until then, builders who do not intend to use App Center should leave the tracked placeholder intact and not provide a private `.appSecret`.
+The modernization roadmap calls for no collection of user-generated presence content by default, crash attachments minimized to diagnostic data, clear disclosure of recipient/retention, and tests proving opt-out behavior. Until then, builders who do not intend to use App Center should leave the tracked placeholder intact and not provide a private `.appSecret`.
 
 For questions or to report a privacy issue, use the repository's GitHub issue process. Do not include your Discord application ID, preset contents, or other private configuration in a public issue.

@@ -12,9 +12,9 @@ Source-defined Analytics events sent to App Center:
 
 The upstream privacy policy also disclosed OS version, OS language, device model, country derived from OS settings, and app version. Current startup code sets the App Center country code using the OS region. SDK/provider-level device metadata and retention must be confirmed against the configured service account and Microsoft SDK documentation.
 
-When a crash report is created, the application attaches serialized user settings except the field named "id" and a daily log with lines containing "applicationID" filtered out. Settings can contain user-entered presence text, URLs, image keys, and other configuration. Crash attachments can therefore include user-generated content.
+Crash reports are disabled by default through a separate "Allow Crash Reports" setting. If enabled while App Center is configured, the application attaches serialized user settings except the field named "id" and a daily log with lines containing "applicationID" filtered out. Settings can contain user-entered presence text, URLs, image keys, and other configuration. Crash attachments can therefore include user-generated content.
 
-The first-run prompt and Settings toggle control the Analytics SDK. In the current source, that toggle does not call a crash-reporting disable API. Do not treat it as a verified opt-out from crash reporting if App Center is configured. This is a known issue and must be fixed before an NEXRP release.
+The first-run prompt and "Allow Analytics" setting control Analytics. Crash collection has a separate "Allow Crash Reports" setting, defaulted off, which is independent of analytics consent. A user who allows Analytics has not automatically opted into crash reporting. Runtime consent and report contents still require Windows verification.
 
 Older project privacy text made conflicting claims of 28-day and 90-day retention; source code does not verify provider-side retention. No retention period or "not shared with third parties" guarantee is made here. Microsoft currently states App Center Analytics and Diagnostics support continues until March 31, 2027. The project must choose a supported approach or remove telemetry before that date.
 

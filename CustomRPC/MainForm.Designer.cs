@@ -57,6 +57,7 @@
             this.toolStripSeparatorSettings1 = new System.Windows.Forms.ToolStripSeparator();
             this.checkUpdatesToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.allowAnalyticsToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.allowCrashReportsToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripSeparatorSettings2 = new System.Windows.Forms.ToolStripSeparator();
             this.darkModeToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.toolStripSeparatorSettings3 = new System.Windows.Forms.ToolStripSeparator();
@@ -287,6 +288,7 @@
             this.toolStripSeparatorSettings1,
             this.checkUpdatesToolStripMenuItem,
             this.allowAnalyticsToolStripMenuItem,
+            this.allowCrashReportsToolStripMenuItem,
             this.toolStripSeparatorSettings2,
             this.darkModeToolStripMenuItem,
             this.toolStripSeparatorSettings3,
@@ -342,6 +344,13 @@
             resources.ApplyResources(this.allowAnalyticsToolStripMenuItem, "allowAnalyticsToolStripMenuItem");
             this.allowAnalyticsToolStripMenuItem.CheckedChanged += new System.EventHandler(this.SaveMenuSettings);
             // 
+            // allowCrashReportsToolStripMenuItem
+            //
+            this.allowCrashReportsToolStripMenuItem.CheckOnClick = true;
+            this.allowCrashReportsToolStripMenuItem.Name = "allowCrashReportsToolStripMenuItem";
+            resources.ApplyResources(this.allowCrashReportsToolStripMenuItem, "allowCrashReportsToolStripMenuItem");
+            this.allowCrashReportsToolStripMenuItem.CheckedChanged += new System.EventHandler(this.SaveMenuSettings);
+            //
             // toolStripSeparatorSettings2
             // 
             this.toolStripSeparatorSettings2.Name = "toolStripSeparatorSettings2";
@@ -1291,6 +1300,7 @@
         private System.Windows.Forms.ToolStripMenuItem trayMenuDisconnect;
         private System.Windows.Forms.ToolStripSeparator toolStripSeparator3;
         private System.Windows.Forms.ToolStripMenuItem allowAnalyticsToolStripMenuItem;
+        private System.Windows.Forms.ToolStripMenuItem allowCrashReportsToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem darkModeToolStripMenuItem;
         private System.Windows.Forms.ToolStripSeparator toolStripSeparatorSettings3;
         private System.Windows.Forms.ToolStripMenuItem sampleLanguageToolStripMenuItem;
@@ -1331,4 +1341,3 @@
         private System.Windows.Forms.ToolTip toolTipFieldContent;
     }
 }
-

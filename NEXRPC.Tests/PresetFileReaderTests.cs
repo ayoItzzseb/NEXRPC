@@ -1,4 +1,5 @@
 using CustomRPC;
+using CustomRPC.Properties;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.IO;
@@ -11,6 +12,12 @@ namespace NEXRPC.Tests
     [TestClass]
     public class PresetFileReaderTests
     {
+        [TestMethod]
+        public void CrashReportConsent_DefaultsToOff()
+        {
+            Assert.IsFalse(Settings.Default.crashReports);
+        }
+
         [TestMethod]
         public void Read_PreservesLegacyPresetFieldsAndLeavesStreamOpen()
         {

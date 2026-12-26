@@ -291,7 +291,8 @@ namespace CustomRPC
             startMinimizedToolStripMenuItem.Checked = settings.startMinimized;
             autoconnectToolStripMenuItem.Checked = settings.autoconnect;
             checkUpdatesToolStripMenuItem.Checked = settings.checkUpdates;
-            allowAnalyticsToolStripMenuItem.Checked = Analytics.IsEnabledAsync().Result;
+            allowAnalyticsToolStripMenuItem.Checked = settings.analytics;
+            allowCrashReportsToolStripMenuItem.Checked = settings.crashReports;
             darkModeToolStripMenuItem.Checked = settings.darkMode;
 
             // Helper function that recursively gets all DropDownItems
@@ -574,6 +575,9 @@ namespace CustomRPC
         /// </summary>
         private async void CheckIfCrashed()
         {
+            if (!settings.crashReports || AppCenterSecret.Value == "{app secret}")
+                return;
+
             if (!await Crashes.HasCrashedInLastSessionAsync())
                 return;
 
@@ -1467,6 +1471,11 @@ namespace CustomRPC
                 case "allowAnalytics":
                     settings.analytics = setting.Checked;
                     Analytics.SetEnabledAsync(setting.Checked);
+                    break;
+                case "allowCrashReports":
+                    settings.crashReports = setting.Checked;
+                    if (AppCenterSecret.Value != "{app secret}")
+                        Crashes.SetEnabledAsync(setting.Checked);
                     break;
                 case "darkMode":
                     settings.darkMode = setting.Checked;
