@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using System.IO.Pipes;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -215,6 +217,7 @@ namespace CustomRPC
     {
         private readonly string pipeName;
         private readonly Action<IpcRequest> requestHandler;
+        private readonly PipeSecurity pipeSecurity;
         private readonly CancellationTokenSource shutdown = new CancellationTokenSource();
         private Task listener;
         private bool disposed;
@@ -225,6 +228,22 @@ namespace CustomRPC
                 throw new ArgumentException("A pipe name is required.", nameof(pipeName));
             this.pipeName = pipeName;
             this.requestHandler = requestHandler ?? throw new ArgumentNullException(nameof(requestHandler));
+            pipeSecurity = CreateCurrentUserPipeSecurity();
+        }
+
+        private static PipeSecurity CreateCurrentUserPipeSecurity()
+        {
+            SecurityIdentifier currentUserSid;
+            using (WindowsIdentity identity = WindowsIdentity.GetCurrent())
+                currentUserSid = identity.User;
+            if (currentUserSid == null)
+                throw new InvalidOperationException("Unable to determine the current Windows user SID for IPC.");
+
+            var security = new PipeSecurity();
+            security.SetAccessRuleProtection(true, false);
+            security.AddAccessRule(new PipeAccessRule(currentUserSid,
+                PipeAccessRights.ReadWrite | PipeAccessRights.CreateNewInstance, AccessControlType.Allow));
+            return security;
         }
 
         public void Start()
@@ -241,7 +260,7 @@ namespace CustomRPC
                 try
                 {
                     using (var server = new NamedPipeServerStream(pipeName, PipeDirection.InOut, 1,
-                        PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, 4096, 4096))
+                        PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 4096, 4096, pipeSecurity))
                     {
                         await server.WaitForConnectionAsync(cancellationToken).ConfigureAwait(false);
                         using (var requestTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
