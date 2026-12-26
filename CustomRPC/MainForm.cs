@@ -15,8 +15,6 @@ using System.Net;
 using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
-using System.Xml;
-using System.Xml.Serialization;
 using Application = System.Windows.Forms.Application;
 using Button = System.Windows.Forms.Button;
 using DButton = DiscordRPC.Button;
@@ -1288,33 +1286,9 @@ namespace CustomRPC
                 Preset preset = PresetFileReader.Read(file);
 
                 bool wasConnected = buttonDisconnect.Enabled;
-                bool isNewID = settings.id != preset.ID;
-
-                settings.id = preset.ID ?? "";
-                settings.type = preset.Type;
-                settings.display = preset.Display;
-                settings.name = preset.Name ?? "";
-                settings.details = preset.Details ?? "";
-                settings.detailsURL = preset.DetailsURL ?? "";
-                settings.state = preset.State ?? "";
-                settings.stateURL = preset.StateURL ?? "";
-                settings.partySize = preset.PartySize;
-                settings.partyMax = preset.PartyMax;
-                settings.timestamps = preset.Timestamps;
-                settings.customTimestamp = preset.CustomTimestamp;
-                settings.customTimestampEndEnabled = preset.CustomTimestampEndEnabled;
-                settings.customTimestampEnd = preset.CustomTimestampEnd;
-                settings.largeKey = preset.LargeKey ?? "";
-                settings.largeText = preset.LargeText ?? "";
-                settings.largeURL = preset.LargeURL ?? "";
-                settings.smallKey = preset.SmallKey ?? "";
-                settings.smallText = preset.SmallText ?? "";
-                settings.smallURL = preset.SmallURL ?? "";
-                settings.button1Text = preset.Button1Text ?? "";
-                settings.button1URL = preset.Button1URL ?? "";
-                settings.button2Text = preset.Button2Text ?? "";
-                settings.button2URL = preset.Button2URL ?? "";
-                Utils.SaveSettings();
+                bool isNewID = settings.id != (preset.ID ?? "");
+                if (!PresetSettingsTransaction.Apply(settings, preset, Utils.SaveSettings))
+                    return;
 
                 comboBoxType.SelectedValue = (ActivityType)settings.type;
                 comboBoxDisplay.SelectedValue = (StatusDisplayType)settings.display;
@@ -1393,7 +1367,6 @@ namespace CustomRPC
         /// </summary>
         private void SavePreset(object sender, EventArgs e)
         {
-            var xs = new XmlSerializer(typeof(Preset));
             var presetFile = new SaveFileDialog()
             {
                 Filter = "CustomRP Preset|*.crp"
@@ -1406,36 +1379,7 @@ namespace CustomRPC
             {
                 try
                 {
-                    using (var file = presetFile.OpenFile())
-                    {
-                        xs.Serialize(file, new Preset()
-                        {
-                            ID = settings.id,
-                            Type = settings.type,
-                            Display = settings.display,
-                            Name = settings.name,
-                            Details = settings.details,
-                            DetailsURL = settings.detailsURL,
-                            State = settings.state,
-                            StateURL = settings.stateURL,
-                            PartySize = (int)settings.partySize,
-                            PartyMax = (int)settings.partyMax,
-                            Timestamps = settings.timestamps,
-                            CustomTimestamp = settings.customTimestamp,
-                            CustomTimestampEndEnabled = settings.customTimestampEndEnabled,
-                            CustomTimestampEnd = settings.customTimestampEnd,
-                            LargeKey = settings.largeKey,
-                            LargeText = settings.largeText,
-                            LargeURL = settings.largeURL,
-                            SmallKey = settings.smallKey,
-                            SmallText = settings.smallText,
-                            SmallURL = settings.smallURL,
-                            Button1Text = settings.button1Text,
-                            Button1URL = settings.button1URL,
-                            Button2Text = settings.button2Text,
-                            Button2URL = settings.button2URL,
-                        });
-                    }
+                    PresetFileWriter.Write(presetFile.FileName, PresetSettingsTransaction.CreatePreset(settings));
 
                     Analytics.TrackEvent("Saved a preset");
 
