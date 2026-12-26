@@ -4,9 +4,9 @@ This roadmap turns the modernization brief into reviewable stages. Preserve usef
 
 ## Progress snapshot
 
-- **Development branch:** `nexrp/modernization`; latest source commit at this snapshot: `01366b7`.
+- **Development branch:** `nexrp/modernization`; latest source commit at this snapshot: `838347e`.
 - **Baseline branch:** `main` remains at `ba4337d`; no release has been published.
-- **Latest verified Windows CI:** run `51930253351` for `01366b7` built the .NET Framework 4.8 solution, passed all 28 tests, and uploaded build output. This is build/unit/integration-test evidence, not a manual WinForms, Discord, installer, or updater runtime test.
+- **Latest verified Windows CI:** run `51930957140` for `838347e` built the .NET Framework 4.8 solution, passed all 33 tests, and uploaded build output. This is build/unit/integration-test evidence, not a manual WinForms, Discord, installer, or updater runtime test.
 - **Environment limitation:** development is taking place in a Linux sandbox without .NET/MSBuild/Mono; Windows CI supplies build/test coverage. Interactive Windows runtime and installer verification remain open.
 
 ## Stage 0 — Baseline, audit, and safe workspace
@@ -32,7 +32,8 @@ This roadmap turns the modernization brief into reviewable stages. Preserve usef
 - [x] Replace predictable shared-temp-file/window-broadcast IPC with current-user-SID ACL named pipes, a bounded/versioned protocol, request validation, finite client retry, and bounded startup queuing.
 - [x] Add bounded download, GitHub asset/redirect host and size checks, SHA-256 digest comparison, and Authenticode trust checks for downloaded installer EXEs; ZIPs are selected rather than opened/launched by the updater.
 - [x] Make crash-report consent a separate setting that defaults off.
-- [ ] Make preset application transactional and validation complete; add a versioned schema while retaining legacy `.crp` support.
+- [x] Restore in-memory presence settings if preset persistence fails; keep UI/RPC application after successful persistence and write `.crp` exports through a same-directory temporary file plus atomic replacement.
+- [ ] Verify rollback against the real settings provider/on-disk failure path; complete per-field validation and a versioned schema while retaining legacy `.crp` support.
 - [ ] Establish an independently trusted updater manifest or equivalent signing trust, pin expected publisher identity, and define ZIP authenticity before enabling automatic installer execution/release updates.
 - [ ] Minimize crash attachments so user-authored presence content is excluded by default; test opt-out and actual attachment contents on Windows.
 - [ ] Audit checked-in binaries, licenses, sources, versions, hashes, dependency updates, and resolved NuGet dependency graph.
@@ -43,8 +44,9 @@ This roadmap turns the modernization brief into reviewable stages. Preserve usef
 
 - [ ] Extract Discord RPC/presence, connection lifecycle, configuration, preset management, updater, logging, and diagnostics responsibilities from UI event handlers.
 - [ ] Add an explicit connection state model and tests for transitions, retry/backoff, cancellation, and shutdown races.
-- [ ] Add transactional settings/preset tests, settings migration/backup tests, timestamp edge cases, representative legacy `.crp` round trips, and real updater transport/error cleanup tests.
-- [x] Add Windows CI that restores/builds the solution, runs MSTest via `dotnet vstest`, and uploads branch build output; latest verified run is `51930253351` (28/28 tests).
+- [x] Add focused persistence-failure rollback and atomic-export tests (5 tests).
+- [ ] Add settings migration/backup tests, timestamp edge cases, representative legacy `.crp` corpus round trips, and real updater transport/error cleanup tests.
+- [x] Add Windows CI that restores/builds the solution, runs MSTest via `dotnet vstest`, and uploads branch build output; latest verified run is `51930957140` (33/33 tests).
 - [ ] Add the missing automated scenarios above; passing focused CI is not equivalent to application/runtime acceptance.
 
 ## Stage 4 — NEXRP product identity and UX
@@ -75,7 +77,7 @@ This roadmap turns the modernization brief into reviewable stages. Preserve usef
 ## Acceptance gates
 
 1. Every feature named in the modernization brief is preserved or has an explicitly tested replacement.
-2. Malformed presets cannot partially modify saved settings; legacy imports and exports round-trip against a representative corpus.
+2. Malformed or unsuccessfully persisted presets cannot partially modify saved/live settings; legacy imports and exports round-trip against a representative corpus and provider failure is verified.
 3. Updates are verified against trusted integrity metadata and a pinned expected publisher before installer execution.
 4. Windows CI build and tests pass on the exact candidate commit; no test result is reported without its run and commit.
 5. Windows runtime, accessibility, migration, and install/update/uninstall gates pass before describing the product as release-ready.
