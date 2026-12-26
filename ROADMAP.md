@@ -19,13 +19,13 @@ This roadmap turns the modernization brief into reviewable stages. Preserve work
 
 ## Stage 2 — Security and privacy
 
-- [ ] Add safe, size-limited, versioned preset parsing; validate fully before any settings mutation; apply changes atomically.
-- [ ] Validate URLs and imported image/button fields consistently.
+- [x] Bound legacy preset parsing, prohibit DTDs, and validate enum/party/timestamp/application-ID values before applying settings.
+- [ ] Add per-field and URL validation plus a versioned preset schema and tests; retain legacy `.crp` compatibility.
 - [ ] Design and implement per-user, authenticated IPC; remove predictable shared-temp-file messaging.
 - [ ] Add updater artifact integrity and publisher verification based on a trustworthy manifest/signing process; never execute an unverified download.
-- [ ] Document the exact fields collected, recipients, retention, and opt-out behavior; ensure crash reporting is consent-based and attachments exclude user-generated presence content by default.
+- [ ] Ensure crash reporting is consent-based and attachments exclude user-generated presence content by default; test opt-out behavior.
 - [ ] Audit third-party binaries, licenses, update sources, temporary-file use, and dependency maintenance.
-- [ ] Choose a desktop-compatible telemetry path or remove App Center before Microsoft’s current Analytics/Diagnostics support end date of March 31, 2027.
+- [ ] Choose a desktop-compatible telemetry path or remove App Center before Microsoft's current Analytics/Diagnostics support end date of March 31, 2027.
 
 ## Stage 3 — Maintainable architecture and automated tests
 
@@ -44,7 +44,7 @@ This roadmap turns the modernization brief into reviewable stages. Preserve work
 
 - [ ] Decide whether a modern supported .NET target is practical after dependency checks; do not migrate until Windows builds and runtime tests pass.
 - [ ] Produce a self-contained Windows distribution/installer, test clean install, upgrade, uninstall and repair behavior, and verify signing readiness.
-- [ ] Update README, build/installation docs, architecture, privacy/security notes, changelog and contribution guidance.
+- [ ] Keep README, build/installation docs, architecture, privacy/security notes, changelog and contribution guidance aligned with implementation.
 - [ ] Perform Windows runtime smoke tests for Discord connectivity, preset round trips, startup/tray behavior, updates, malformed settings, and shutdown.
 
 ## Acceptance gates

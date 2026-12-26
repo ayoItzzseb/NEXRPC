@@ -15,6 +15,7 @@ using System.Net;
 using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
+using System.Xml;
 using System.Xml.Serialization;
 using Application = System.Windows.Forms.Application;
 using Button = System.Windows.Forms.Button;
@@ -1235,6 +1236,31 @@ namespace CustomRPC
             checkBoxTimestampEnd.Checked = false;
         }
 
+        private const long MaximumPresetBytes = 1024 * 1024;
+        private const long MaximumPresetCharacters = 1024 * 1024;
+
+        /// <summary>
+        /// Rejects invalid preset values before any settings are changed.
+        /// </summary>
+        private static void ValidatePreset(Preset preset)
+        {
+            if (preset.ID != null && (preset.ID.Length > 32 || preset.ID.Any(character => character < '0' || character > '9')))
+                throw new InvalidDataException("The application ID must contain only digits and be no longer than 32 characters.");
+
+            if (!Enum.IsDefined(typeof(ActivityType), preset.Type) ||
+                !Enum.IsDefined(typeof(StatusDisplayType), preset.Display) ||
+                !Enum.IsDefined(typeof(TimestampType), preset.Timestamps))
+                throw new InvalidDataException("The preset contains an unsupported activity, display, or timestamp type.");
+
+            if (preset.PartySize < 0 || preset.PartySize > 10000 || preset.PartyMax < 0 || preset.PartyMax > 10000 ||
+                (preset.PartyMax > 0 && preset.PartySize > preset.PartyMax))
+                throw new InvalidDataException("The preset contains an invalid party size.");
+
+            if (preset.Timestamps == (int)TimestampType.Custom && preset.CustomTimestampEndEnabled &&
+                preset.CustomTimestampEnd <= preset.CustomTimestamp)
+                throw new InvalidDataException("The custom end timestamp must be later than its start timestamp.");
+        }
+
         /// <summary>
         /// Base function for loading a preset.
         /// </summary>
@@ -1243,8 +1269,26 @@ namespace CustomRPC
         {
             try
             {
-                var xs = new XmlSerializer(typeof(Preset)); // Using XML here because... why not? Settings are already saved in XML
-                var preset = (Preset)xs.Deserialize(file);
+                if (file.CanSeek && file.Length > MaximumPresetBytes)
+                    throw new InvalidDataException("The preset file is larger than the 1 MiB import limit.");
+
+                var readerSettings = new XmlReaderSettings
+                {
+                    DtdProcessing = DtdProcessing.Prohibit,
+                    XmlResolver = null,
+                    MaxCharactersInDocument = MaximumPresetCharacters,
+                    MaxCharactersFromEntities = 1024,
+                    CloseInput = false
+                };
+
+                Preset preset;
+                using (var reader = XmlReader.Create(file, readerSettings))
+                {
+                    var xs = new XmlSerializer(typeof(Preset)); // Preserve the existing XML preset format.
+                    preset = (Preset)xs.Deserialize(reader);
+                }
+
+                ValidatePreset(preset);
 
                 bool wasConnected = buttonDisconnect.Enabled;
                 bool isNewID = settings.id != preset.ID;
@@ -1297,9 +1341,10 @@ namespace CustomRPC
                 else
                     SetPresence();
             }
-            catch
+            catch (Exception ex)
             {
-                MessageBox.Show(Strings.errorInvalidPresetFile, Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(Strings.errorInvalidPresetFile + Environment.NewLine + Environment.NewLine + ex.Message,
+                    Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
             {

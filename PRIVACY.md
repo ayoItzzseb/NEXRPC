@@ -4,11 +4,22 @@ This notice describes behavior visible in the current source tree; it is not a g
 
 ## When data is sent
 
-The tracked `CustomRPC/AppCenterSecret.cs` contains a placeholder. `Program.Main` calls `AppCenter.Start` only when a build-time App Center secret has been inserted. The build helper `CustomRPC/AppSecret.ps1` reads an ignored local `.appSecret` file for that purpose. Therefore, the source checkout as committed does not start App Center unless a maintainer supplies a secret. This alone does not establish how any previously published CustomRP binary was configured.
+The tracked `CustomRPC/AppCenterSecret.cs` contains a placeholder. `Program.Main` calls `AppCenter.Start` only when a build-time App Center secret has been inserted. The build helper `CustomRPC/AppSecret.ps1` reads an ignored local `.appSecret` file for that purpose. Therefore, the source checkout as committed does not start App Center unless a maintainer supplies a secret. This alone does not establish how any previously distributed CustomRP binary was configured.
 
-When App Center is enabled, the application uses its Analytics and Crashes SDKs. The code tracks product usage events such as connection outcomes, presence updates (including whether images/buttons/party data are configured), preset actions, and some UI interactions. The SDK provider receives telemetry according to its configuration and service terms; consult Microsoft App Center documentation for SDK-level collection details.
+When App Center is enabled, the application starts its Analytics and Crashes SDKs and uses the Microsoft App Center service. The source-defined analytics events and fields are:
 
-For crash reports, the application constructs attachments containing serialized user settings except the field named `id`, plus a log file with lines containing `applicationID` filtered out. Settings include user-entered presence text, URLs, image keys and other preferences. Crash attachments can therefore contain user-generated content; they are not limited to anonymous technical settings.
+| Event | Fields recorded by the app |
+| --- | --- |
+| `Connected`, `Disconnected`, `Connection error`, `Connection failed` | Event name only. |
+| `Updated presence` | Whether party data is set; timestamp mode; whether a large image is set; whether a small image is set; number of buttons. The event does not include presence text or URLs. |
+| `Ignored an update` | The version the user ignored. |
+| `Saved a preset`, `Loaded a preset` | Event name only; preset contents are not attached to these analytics events. |
+| `Clicked on a supporter` / `Clicked on a translator` | Display name and destination URL. |
+| `Opened about window`, `Opened pipe selector window` | Event name only. |
+
+The upstream policy also disclosed OS version, OS language, device model, country derived from OS settings, and app version. The current startup code sets the App Center country code from the local OS region; SDK/provider-level device metadata and retention must be confirmed against the configured service account and Microsoft SDK documentation.
+
+For crash reports, the application constructs attachments containing serialized user settings except the field named `id`, plus a daily log with lines containing `applicationID` filtered out. Settings include user-entered presence text, URLs, image keys and other preferences. Crash attachments can therefore contain user-generated content; they are not limited to anonymous technical settings.
 
 ## Consent and opt-out status
 

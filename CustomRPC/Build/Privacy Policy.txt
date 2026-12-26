@@ -1,13 +1,21 @@
 NEXRP Privacy Notice — development baseline
 
-This text describes the current source code, not previously distributed binaries or future releases. App Center is started only if a maintainer supplies a build-time secret. When configured, the application uses App Center Analytics and Crashes. The tracked source contains only a placeholder secret.
+This text describes behavior visible in the current source tree, not previously distributed binaries or future releases. The tracked App Center secret is a placeholder. App Center is started only if a maintainer supplies a build-time secret; when configured, the app uses Microsoft App Center Analytics and Crashes.
 
-The application records usage events such as Discord connection outcomes, presence updates (including whether party data, images, or buttons are configured), preset actions, and selected interface interactions. Provider-side SDK collection follows Microsoft App Center's service terms and configuration.
+Source-defined Analytics events sent to App Center:
+- Connected, Disconnected, Connection error, Connection failed: event name only.
+- Updated presence: whether party data is set, timestamp mode, whether large/small images are set, and button count. The event does not include presence text or URLs.
+- Ignored an update: the version the user ignored.
+- Saved a preset / Loaded a preset: event name only; preset contents are not attached to these events.
+- Clicked on a supporter / translator: display name and destination URL.
+- Opened about window / Opened pipe selector window: event name only.
 
-When a crash report is created, the application attaches serialized settings except the field named "id" and a daily log with lines containing "applicationID" filtered out. Settings can contain user-entered presence text, URLs, image keys, and other configuration; crash attachments can therefore include user-generated content.
+The upstream privacy policy also disclosed OS version, OS language, device model, country derived from OS settings, and app version. Current startup code sets the App Center country code using the OS region. SDK/provider-level device metadata and retention must be confirmed against the configured service account and Microsoft SDK documentation.
+
+When a crash report is created, the application attaches serialized user settings except the field named "id" and a daily log with lines containing "applicationID" filtered out. Settings can contain user-entered presence text, URLs, image keys, and other configuration. Crash attachments can therefore include user-generated content.
 
 The first-run prompt and Settings toggle control the Analytics SDK. In the current source, that toggle does not call a crash-reporting disable API. Do not treat it as a verified opt-out from crash reporting if App Center is configured. This is a known issue and must be fixed before an NEXRP release.
 
-The repository privacy policy previously stated a 28-day retention period, while an older installer text stated 90 days. Source code does not verify provider-side retention. No retention period or "not shared with third parties" guarantee is made here. App Center Analytics and Diagnostics support is currently scheduled by Microsoft to continue until March 31, 2027; the project must select a supported approach or remove telemetry before that date.
+Older project privacy text made conflicting claims of 28-day and 90-day retention; source code does not verify provider-side retention. No retention period or "not shared with third parties" guarantee is made here. Microsoft currently states App Center Analytics and Diagnostics support continues until March 31, 2027. The project must choose a supported approach or remove telemetry before that date.
 
 For privacy questions, use the repository's GitHub issue process. Do not post application IDs, preset contents, crash logs, or private configuration in public issues.
