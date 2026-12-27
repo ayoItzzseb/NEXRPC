@@ -257,6 +257,7 @@ namespace CustomRPC
         public MainForm(string preset)
         {
             InitializeComponent();
+            ConfigureProfileMenu();
 
             // Populating language related menu items
             Utils.LanguagesSetup(translatorsToolStripMenuItem, OpenPersonsPage, languageToolStripMenuItem, ChangeLanguage);
@@ -505,6 +506,16 @@ namespace CustomRPC
         /// <summary>
         /// Sets up color scheme of the application.
         /// </summary>
+        private IEnumerable<Control> EnumerateControls(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                yield return child;
+                foreach (Control descendant in EnumerateControls(child))
+                    yield return descendant;
+            }
+        }
+
         private void ThemeSetup()
         {
             if (WinApi.UseImmersiveDarkMode(Handle))
@@ -519,19 +530,28 @@ namespace CustomRPC
             BackColor = CurrentColors.BgColor;
             ForeColor = CurrentColors.TextColor;
 
-            var allControls = Controls.Cast<Control>().Concat(flowLayoutPanelParty.Controls.Cast<Control>());
-
-            foreach (Control ctrl in allControls)
+            foreach (Control ctrl in EnumerateControls(this))
             {
                 if (ctrl is TextBox || ctrl is ComboBox || ctrl is NumericUpDown)
                 {
                     ctrl.BackColor = CurrentColors.BgTextFields;
                     ctrl.ForeColor = CurrentColors.TextColor;
                 }
-
-                if (ctrl is Panel panel && panel.Name.StartsWith("panelSeparator"))
-                    panel.BackColor = CurrentColors.TextColor;
+                else if (ctrl is Label || ctrl is CheckBox || ctrl is RadioButton || ctrl is GroupBox)
+                {
+                    ctrl.ForeColor = CurrentColors.TextColor;
+                }
+                else if (ctrl is Panel panel)
+                {
+                    panel.BackColor = panel.Name.StartsWith("panelSeparator")
+                        ? CurrentColors.AccentPurple
+                        : CurrentColors.BgColor;
+                }
             }
+
+            menuStrip.BackColor = CurrentColors.BgMenu;
+            statusStrip.BackColor = CurrentColors.BgMenu;
+            toolStripStatusLabelStatus.ForeColor = CurrentColors.TextColor;
 
             switch (ConnectionManager.State)
             {
@@ -548,16 +568,45 @@ namespace CustomRPC
                     break;
             }
 
-            if (settings.darkMode)
+            ToolStripManager.Renderer = settings.darkMode
+                ? (ToolStripRenderer)new DarkModeRenderer()
+                : new LightModeRenderer();
+
+            StyleActionButton(buttonConnect, CurrentColors.AccentOrange, CurrentColors.AccentOrangeHover);
+            StyleActionButton(buttonUpdatePresence, CurrentColors.AccentPurple, CurrentColors.AccentPurpleHover);
+            buttonDisconnect.FlatStyle = FlatStyle.Flat;
+            buttonDisconnect.FlatAppearance.BorderColor = CurrentColors.BgActive;
+            buttonDisconnect.FlatAppearance.MouseOverBackColor = settings.darkMode
+                ? CurrentColors.BgHover
+                : Color.FromArgb(215, 218, 224);
+            buttonDisconnect.FlatAppearance.MouseDownBackColor = settings.darkMode
+                ? CurrentColors.BgActive
+                : Color.FromArgb(202, 206, 214);
+            buttonDisconnect.BackColor = settings.darkMode ? CurrentColors.BgInactive : Color.FromArgb(230, 232, 236);
+            buttonDisconnect.ForeColor = CurrentColors.TextColor;
+        }
+
+        private static void StyleActionButton(Button button, Color background, Color hover)
+        {
+            button.FlatStyle = FlatStyle.Flat;
+            button.FlatAppearance.BorderSize = 0;
+            button.FlatAppearance.MouseOverBackColor = hover;
+            button.FlatAppearance.MouseDownBackColor = background;
+            button.BackColor = background;
+            button.ForeColor = background == CurrentColors.AccentOrange
+                ? Color.FromArgb(28, 22, 18)
+                : CurrentColors.ButtonText;
+        }
+
+        private void ConfigureProfileMenu()
+        {
+            var profileItem = new ToolStripMenuItem("Profiles…")
             {
-                ToolStripManager.Renderer = new DarkModeRenderer();
-                buttonConnect.FlatStyle = buttonDisconnect.FlatStyle = buttonUpdatePresence.FlatStyle = FlatStyle.Flat;
-            }
-            else
-            {
-                ToolStripManager.Renderer = new LightModeRenderer();
-                buttonConnect.FlatStyle = buttonDisconnect.FlatStyle = buttonUpdatePresence.FlatStyle = FlatStyle.Standard;
-            }
+                Name = "profilesToolStripMenuItem"
+            };
+            profileItem.Click += ManageProfiles;
+            fileToolStripMenuItem.DropDownItems.Insert(3, new ToolStripSeparator());
+            fileToolStripMenuItem.DropDownItems.Insert(4, profileItem);
         }
 
         /// <summary>
@@ -1273,6 +1322,59 @@ namespace CustomRPC
             numericUpDownPartySize.Value = numericUpDownPartyMax.Value = 0;
             radioButtonLastConnection.Checked = true;
             checkBoxTimestampEnd.Checked = false;
+        }
+
+        private void ManageProfiles(object sender, EventArgs e)
+        {
+            string previousApplicationId = settings.id ?? string.Empty;
+            bool wasConnected = buttonDisconnect.Enabled;
+
+            using (var dialog = new ProfileManagerForm())
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK || !dialog.PresenceChanged)
+                    return;
+            }
+
+            try
+            {
+                ProfileStoreRuntime.ApplyActiveProfile(settings);
+                RefreshProfileControls();
+
+                if (wasConnected)
+                {
+                    if (previousApplicationId != (settings.id ?? string.Empty))
+                        Reconnect();
+                    else
+                        SetPresence();
+                }
+            }
+            catch (Exception exception)
+            {
+                MessageBox.Show(this, "The selected profile could not be applied." + Environment.NewLine + Environment.NewLine + exception.Message,
+                    Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void RefreshProfileControls()
+        {
+            foreach (Control control in EnumerateControls(this))
+            {
+                foreach (Binding binding in control.DataBindings)
+                    binding.ReadValue();
+            }
+
+            comboBoxType.SelectedValue = (ActivityType)settings.type;
+            comboBoxDisplay.SelectedValue = (StatusDisplayType)settings.display;
+            switch ((TimestampType)settings.timestamps)
+            {
+                case TimestampType.SinceLastConnection: radioButtonLastConnection.Checked = true; break;
+                case TimestampType.SincePresenceUpdate: radioButtonPresence.Checked = true; break;
+                case TimestampType.SinceStartup: radioButtonStartTime.Checked = true; break;
+                case TimestampType.LocalTime: radioButtonLocalTime.Checked = true; break;
+                case TimestampType.Custom: radioButtonCustom.Checked = true; break;
+            }
+            tableLayoutPanelCustomTimestamps.Enabled = radioButtonCustom.Checked;
+            dateTimePickerTimestampEnd.Enabled = checkBoxTimestampEnd.Checked;
         }
 
         /// <summary>

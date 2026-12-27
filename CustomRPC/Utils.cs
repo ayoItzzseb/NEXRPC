@@ -1187,13 +1187,35 @@ namespace CustomRPC
         /// <returns><see langword="True"/> if settings were saved properly, <see langword="false"/> otherwise.</returns>
         public static bool SaveSettings()
         {
+            ProfileRecord previousProfile = null;
+            bool profileSnapshotWritten = false;
             try
             {
-                Properties.Settings.Default.Save();
+                var settings = Properties.Settings.Default;
+                if (ProfileStoreRuntime.Store != null)
+                {
+                    previousProfile = ProfileStoreRuntime.Store.ActiveProfile;
+                    ProfileStoreRuntime.Store.UpdatePreset(previousProfile.Id, PresetSettingsTransaction.CreatePreset(settings));
+                    profileSnapshotWritten = true;
+                }
+
+                settings.Save();
                 return true;
             }
             catch (Exception ex)
             {
+                if (profileSnapshotWritten && previousProfile != null)
+                {
+                    try
+                    {
+                        ProfileStoreRuntime.Store.UpdatePreset(previousProfile.Id, previousProfile.Preset);
+                    }
+                    catch (Exception rollbackException)
+                    {
+                        ex = new AggregateException("Settings persistence failed and the profile snapshot rollback also failed.", ex, rollbackException);
+                    }
+                }
+
                 MessageBox.Show($"{Strings.errorSavingSettings} {ex.Message}", Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return false;
             }

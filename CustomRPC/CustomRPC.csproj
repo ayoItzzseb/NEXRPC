@@ -99,6 +99,10 @@
     <Compile Include="HttpUrlValidator.cs" />
     <Compile Include="PresetFileReader.cs" />
     <Compile Include="PresetFileWriter.cs" />
+    <Compile Include="ProfileStore.cs" />
+    <Compile Include="ProfileManagerForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="PresetSettingsTransaction.cs" />
     <Compile Include="SingleInstanceIpc.cs" />
     <Compile Include="UpdateArtifactDownloader.cs" />

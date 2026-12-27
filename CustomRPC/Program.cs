@@ -65,6 +65,10 @@ namespace CustomRPC
                     string settingsPath = ConfigurationManager.OpenExeConfiguration(ConfigurationUserLevel.PerUserRoamingAndLocal).FilePath;
                     settingsPath = Path.GetFullPath(Path.Combine(settingsPath, @"..\.."));
                     Directory.Delete(settingsPath, true);
+
+                    string profileDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "NEXRPC");
+                    if (Directory.Exists(profileDirectory))
+                        Directory.Delete(profileDirectory, true);
                 }
 
                 return;
@@ -161,6 +165,10 @@ namespace CustomRPC
 
             try
             {
+                // Migrate the current legacy presence once, then load the chosen startup profile
+                // before MainForm's controls bind to the compatibility settings object.
+                ProfileStoreRuntime.Initialize(settings);
+
                 if (!settings.analyticsAskedConsent) // First time launching the app since the analytics integration
                 {
                     var result = MessageBox.Show(Strings.askAnalyticsConsent, Strings.information, MessageBoxButtons.YesNo, MessageBoxIcon.Information);

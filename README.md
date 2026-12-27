@@ -6,7 +6,9 @@ NEXRP is a modernization of [Discord CustomRP](https://github.com/maximmax42/Dis
 
 ## Current application capabilities
 
-The inherited application supports Discord Rich Presence, custom application IDs and activity text, image assets and hover text, buttons and URLs, timestamps and party size, XML `.crp` preset import/export, themes, extensive translations, startup and tray behavior, Discord pipe selection, reconnection, and update checks. These behaviors are being audited for compatibility; their presence in the upstream source is not a claim that the modernized product has passed runtime tests.
+The inherited application supports Discord Rich Presence, custom application IDs and activity text, image assets and hover text, buttons and URLs, timestamps and party size, XML `.crp` preset import/export, themes, extensive translations, startup and tray behavior, Discord pipe selection, reconnection, and update checks. The development branch adds named Rich Presence profiles with a local manager, a startup default, full-store backup/restore, and a dark/orange/purple theme pass. See [Profiles](docs/PROFILES.md) for behavior and data storage.
+
+The app still uses the inherited fixed-size Windows Forms interface. The dashboard/live preview, deeper architecture extraction, accessibility and localization validation, signed installer, trusted updater metadata, and interactive Windows/Discord tests remain incomplete. This branch is not a finished or supported release.
 
 ## Build requirements
 
@@ -29,6 +31,7 @@ The current legacy project emits `CustomRP.exe` under `CustomRPC\bin\Release`. I
 - [Privacy notice](PRIVACY.md) — current code paths for analytics and crash data.
 - [Installation status](docs/INSTALLATION.md) — current availability and migration status.
 - [Build guide](docs/BUILDING.md) — Windows build and CI instructions.
+- [Profiles](docs/PROFILES.md) — create, switch, back up, and restore named profiles.
 - [Contributing](CONTRIBUTING.md) and [changelog](CHANGELOG.md).
 
 ## License and upstream credit
