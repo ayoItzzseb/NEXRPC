@@ -104,6 +104,7 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="PresetSettingsTransaction.cs" />
+    <Compile Include="ShutdownGate.cs" />
     <Compile Include="SingleInstanceIpc.cs" />
     <Compile Include="UpdateArtifactDownloader.cs" />
     <Compile Include="Themes.cs" />

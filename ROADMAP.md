@@ -4,9 +4,9 @@ This roadmap turns the modernization brief into reviewable stages. Preserve usef
 
 ## Progress snapshot
 
-- **Development branch:** `nexrp/modernization`; latest source commit at this snapshot: `838347e`.
+- **Development branch:** `nexrp/modernization`; latest source commit at this snapshot: `e72f7d9`.
 - **Baseline branch:** `main` remains at `ba4337d`; no release has been published.
-- **Latest verified Windows CI:** run `51930957140` for `838347e` built the .NET Framework 4.8 solution, passed all 33 tests, and uploaded build output. This is build/unit/integration-test evidence, not a manual WinForms, Discord, installer, or updater runtime test.
+- **Latest verified Windows CI:** run `52048881778` for `e72f7d9` built the .NET Framework 4.8 solution, passed its test step, and uploaded build output. This is build/test evidence, not a manual WinForms, Discord, installer, or updater runtime test.
 - **Environment limitation:** development is taking place in a Linux sandbox without .NET/MSBuild/Mono; Windows CI supplies build/test coverage. Interactive Windows runtime and installer verification remain open.
 
 ## Stage 0 — Baseline, audit, and safe workspace
@@ -20,7 +20,7 @@ This roadmap turns the modernization brief into reviewable stages. Preserve usef
 
 - [x] Bound crash-log write retries and remove the unawaited-delay busy-loop defect.
 - [x] Remove the synchronous Analytics-enabled-state read from MainForm construction.
-- [ ] Define one idempotent shutdown path that stops/disposes timers, RPC and IPC resources, and cancels/awaits outstanding asynchronous work.
+- [ ] Complete coordinated, idempotent shutdown. MainForm disposal now stops/disposes timers and centralizes RPC disposal; the IPC server is disposed in `Program.finally`. Network operations are not yet cancelled or awaited, and Windows lifecycle-race checks remain open.
 - [ ] Validate settings at load time and provide non-destructive recovery/backup rather than deleting a corrupt configuration without preserving it.
 - [ ] Replace broad exception swallowing with actionable, privacy-conscious diagnostics.
 - [ ] Verify connection state transitions, retry exhaustion/backoff, callback races, and form-lifetime behavior.
@@ -46,20 +46,20 @@ This roadmap turns the modernization brief into reviewable stages. Preserve usef
 - [ ] Add an explicit connection state model and tests for transitions, retry/backoff, cancellation, and shutdown races.
 - [x] Add focused persistence-failure rollback and atomic-export tests (5 tests).
 - [ ] Add settings migration/backup tests, timestamp edge cases, representative legacy `.crp` corpus round trips, and real updater transport/error cleanup tests.
-- [x] Add Windows CI that restores/builds the solution, runs MSTest via `dotnet vstest`, and uploads branch build output; latest verified run is `51930957140` (33/33 tests).
+- [x] Add Windows CI that restores/builds the solution, runs MSTest via `dotnet vstest`, and uploads branch build output; run `52048881778` passed for `e72f7d9`.
 - [ ] Add the missing automated scenarios above; passing focused CI is not equivalent to application/runtime acceptance.
 
 ## Stage 4 — NEXRP product identity and UX
 
 - [ ] Inventory all existing controls, settings, shortcuts, tray/menu actions, and `.crp` workflows against the target feature set before replacing the current UI.
-- [ ] Apply NEXRP naming and the requested dark/orange/purple visual system while preserving all existing capabilities.
+- [x] Apply a dark/orange/purple theme pass to inherited WinForms controls and action buttons while preserving the existing form and tray workflows.
 - [ ] Incrementally add dashboard, editor/live preview, profile manager, applications/assets, themes, settings, diagnostics, and updates surfaces; do not mark a surface complete until its controls work.
 - [ ] Preserve keyboard use, localization, tray interaction, Windows accessibility, DPI scaling, and RTL layout; validate with representative long translations.
 - [ ] Define and test a backwards-compatible migration before renaming executable, mutex, settings namespace, installer IDs, startup entries, or `.crp` associations.
 
 ## Stage 5 — Profiles and advanced features
 
-- [ ] Design a versioned profile store with named profiles, duplicate/rename/delete/default/switch, import/export, backup, and restore; prove profile isolation and restart persistence.
+- [x] Add a versioned profile store with named-profile CRUD, startup default and activation, full-store backup/restore, and `.crp` single-profile import/export; automated tests cover migration, restart, validation, CRUD, and backup/restore.
 - [ ] Add asset key management and local preview with clear Discord Developer Portal upload instructions; do not imply asset upload through an unsupported API.
 - [ ] Implement only supported and tested scheduling, condition-based profile switching, or rotating presence; no inert placeholder controls.
 - [ ] Document Discord Rich Presence API/platform restrictions and distinguish local preview from published presence.

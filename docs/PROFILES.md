@@ -35,4 +35,4 @@ The existing uninstall **Delete Settings** prompt also removes the NEXRPC profil
 
 ## Current verification status
 
-The profile store has automated migration, restart, validation, CRUD, and backup/restore tests. The separate profile dialog is English-only. Windows UI interaction, Discord connectivity, and accessibility checks across DPI and right-to-left locales remain required before release readiness can be claimed.
+The profile store has automated migration, restart, validation, CRUD, and backup/restore tests. Windows CI run `52048881778` passed the build and test steps for commit `e72f7d9`. The separate profile dialog is English-only. Windows UI interaction, Discord connectivity, and accessibility checks across DPI and right-to-left locales remain open.

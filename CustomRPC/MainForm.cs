@@ -116,6 +116,8 @@ namespace CustomRPC
         /// Discord RPC Client.
         /// </summary>
         DiscordRpcClient client;
+        private readonly ShutdownGate shutdownGate = new ShutdownGate();
+        private readonly object shutdownLock = new object();
 
         /// <summary>
         /// List of presence buttons.
@@ -480,19 +482,12 @@ namespace CustomRPC
         /// </summary>
         public void HandleIpcRequest(IpcRequest request)
         {
-            if (request == null || IsDisposed)
+            if (request == null || IsDisposed || shutdownGate.IsShutdown)
                 return;
 
             if (InvokeRequired)
             {
-                try
-                {
-                    BeginInvoke(new Action(() => HandleIpcRequest(request)));
-                }
-                catch (InvalidOperationException)
-                {
-                    // Ignore a request arriving as the form is shutting down.
-                }
+                InvokeIfActive(() => HandleIpcRequest(request));
                 return;
             }
 
@@ -609,15 +604,88 @@ namespace CustomRPC
             fileToolStripMenuItem.DropDownItems.Insert(4, profileItem);
         }
 
+        private void InvokeIfActive(MethodInvoker action)
+        {
+            if (action == null || shutdownGate.IsShutdown || IsDisposed || !IsHandleCreated)
+                return;
+
+            try
+            {
+                BeginInvoke(new MethodInvoker(() =>
+                {
+                    if (!shutdownGate.IsShutdown && !IsDisposed)
+                        action();
+                }));
+            }
+            catch (InvalidOperationException)
+            {
+                // The form can lose its handle between the check and BeginInvoke.
+            }
+        }
+
+        private void StartTimerIfActive(Timer timer)
+        {
+            lock (shutdownLock)
+            {
+                if (!shutdownGate.IsShutdown)
+                    timer.Start();
+            }
+        }
+
+        private void StopTimerIfActive(Timer timer)
+        {
+            lock (shutdownLock)
+            {
+                if (!shutdownGate.IsShutdown)
+                    timer.Stop();
+            }
+        }
+
+        private void ShutdownResources()
+        {
+            lock (shutdownLock)
+            {
+                if (!shutdownGate.TryBeginShutdown())
+                    return;
+
+                restartTimer.Elapsed -= RestartTimer_Elapsed;
+                localTimeTimer.Elapsed -= LocalTimeTimer_Elapsed;
+                restartTimer.Stop();
+                restartTimer.Dispose();
+                localTimeTimer.Stop();
+                localTimeTimer.Dispose();
+
+                DisposeRpcClient();
+            }
+        }
+
+        private void DisposeRpcClient()
+        {
+            var activeClient = client;
+            client = null;
+            if (activeClient == null)
+                return;
+
+            activeClient.OnPresenceUpdate -= ClientOnPresenceUpdate;
+            activeClient.OnError -= ClientOnError;
+            activeClient.OnConnectionFailed -= ClientOnConnFailed;
+            activeClient.OnReady -= ClientOnReady;
+            if (!activeClient.IsDisposed)
+                activeClient.Dispose();
+        }
+
         /// <summary>
         /// Will be called 10 seconds after a failed connection to try and reconnect.
         /// </summary>
         private void RestartTimer_Elapsed(object sender, System.Timers.ElapsedEventArgs e)
         {
+            if (shutdownGate.IsShutdown)
+                return;
+
             if (restartAttemptsLeft == 0)
             {
                 restartAttemptsLeft = -1;
-                Invoke(new MethodInvoker(() => Disconnect()));
+                InvokeIfActive(() => Disconnect());
                 return;
             }
 
@@ -626,7 +694,7 @@ namespace CustomRPC
 
             restartAttemptsLeft--;
 
-            Invoke(new MethodInvoker(() => Connect()));
+            InvokeIfActive(() => Connect());
         }
 
         /// <summary>
@@ -634,7 +702,10 @@ namespace CustomRPC
         /// </summary>
         private void LocalTimeTimer_Elapsed(object sender, System.Timers.ElapsedEventArgs e)
         {
-            Invoke(new MethodInvoker(() => SetPresence()));
+            if (shutdownGate.IsShutdown)
+                return;
+
+            InvokeIfActive(() => SetPresence());
         }
 
         /// <summary>
@@ -839,10 +910,12 @@ namespace CustomRPC
         /// <returns><see langword="False"/> if ID isn't set or something happened when establishing the connection, otherwise <see langword="true"/>.</returns>
         private bool Init()
         {
+            if (shutdownGate.IsShutdown)
+                return false;
+
             string id = settings.id != "" ? settings.id : defaultID;
 
-            if (client != null && !client.IsDisposed)
-                client.Dispose(); // This stuff needs proper disposal
+            DisposeRpcClient();
 
             client = new DiscordRpcClient(id, (int)settings.pipe); // Assigning the ID
             client.OnPresenceUpdate += ClientOnPresenceUpdate;
@@ -860,15 +933,22 @@ namespace CustomRPC
         /// </summary>
         private void ClientOnPresenceUpdate(object sender, DiscordRPC.Message.PresenceMessage args)
         {
-            var presence = client.CurrentPresence;
+            if (shutdownGate.IsShutdown)
+                return;
+
+            var activeClient = client;
+            if (activeClient == null || activeClient.IsDisposed)
+                return;
+
+            var presence = activeClient.CurrentPresence;
 
             ConnectionManager.State = ConnectionState.Connected;
 
-            Invoke(new MethodInvoker(() =>
+            InvokeIfActive(() =>
             {
                 textBoxID.BackColor = CurrentColors.BgTextFieldsSuccess;
                 toolStripStatusLabelStatus.Text = Strings.statusConnected;
-            }));
+            });
 
             // This only tracks whether or not the presence has those parameters set, not their content
             Analytics.TrackEvent("Updated presence", new Dictionary<string, string> {
@@ -879,7 +959,7 @@ namespace CustomRPC
                 { "Buttons", buttonsList.Count.ToString() }
             });
 
-            restartTimer.Stop();
+            StopTimerIfActive(restartTimer);
         }
 
         /// <summary>
@@ -887,9 +967,12 @@ namespace CustomRPC
         /// </summary>
         private void ClientOnError(object sender, DiscordRPC.Message.ErrorMessage args)
         {
+            if (shutdownGate.IsShutdown)
+                return;
+
             ConnectionManager.State = ConnectionState.Error;
 
-            Invoke(new MethodInvoker(() =>
+            InvokeIfActive(() =>
             {
                 if (buttonConnect.Enabled) // Ignore if the user disconnected before connection was established
                     return;
@@ -898,12 +981,12 @@ namespace CustomRPC
                 toolStripStatusLabelStatus.Text = Strings.statusError;
                 if (args.Code != DiscordRPC.Message.ErrorCode.UnknownError)
                     MessageBox.Show(this, args.Message, Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }));
+            });
 
             if (ConnectionManager.HasChanged()) // Ignore repeated calls caused by auto reconnect
                 Analytics.TrackEvent("Connection error");
 
-            restartTimer.Start();
+            StartTimerIfActive(restartTimer);
         }
 
         /// <summary>
@@ -911,21 +994,24 @@ namespace CustomRPC
         /// </summary>
         private void ClientOnConnFailed(object sender, DiscordRPC.Message.ConnectionFailedMessage args)
         {
-            Invoke(new MethodInvoker(() =>
+            if (shutdownGate.IsShutdown)
+                return;
+
+            InvokeIfActive(() =>
             {
                 if (buttonConnect.Enabled) // Ignore if the user disconnected before connection was established
                     return;
 
                 textBoxID.BackColor = CurrentColors.BgTextFieldsError;
                 toolStripStatusLabelStatus.Text = Strings.statusConnectionFailed;
-            }));
+            });
 
             ConnectionManager.State = ConnectionState.Error;
 
             if (ConnectionManager.HasChanged()) // Ignore repeated calls caused by auto reconnect
                 Analytics.TrackEvent("Connection failed");
 
-            restartTimer.Start();
+            StartTimerIfActive(restartTimer);
         }
 
         /// <summary>
@@ -933,10 +1019,17 @@ namespace CustomRPC
         /// </summary>
         private void ClientOnReady(object sender, DiscordRPC.Message.ReadyMessage args)
         {
-            Invoke(new MethodInvoker(() =>
+            if (shutdownGate.IsShutdown)
+                return;
+
+            var activeClient = client;
+            if (activeClient == null || activeClient.IsDisposed)
+                return;
+
+            InvokeIfActive(() =>
             {
-                toolStripStatusLabelUsername.Text = client.CurrentUser.Username;
-                trayIcon.Text = $"{res.GetString("trayIcon.Text")}{(Program.IsSecondInstance ? " (2)" : "")}\n{client.CurrentUser.Username}";
+                toolStripStatusLabelUsername.Text = activeClient.CurrentUser.Username;
+                trayIcon.Text = $"{res.GetString("trayIcon.Text")}{(Program.IsSecondInstance ? " (2)" : "")}\n{activeClient.CurrentUser.Username}";
 
                 buttonUpdatePresence.Enabled = true;
 
@@ -944,7 +1037,7 @@ namespace CustomRPC
                 toolStripStatusLabelStatus.Text = Strings.statusUpdatingPresence;
 
                 SetPresence();
-            }));
+            });
         }
 
         /// <summary>
@@ -956,7 +1049,7 @@ namespace CustomRPC
             if (client == null || client.IsDisposed)
                 return false;
 
-            localTimeTimer.Stop();
+            StopTimerIfActive(localTimeTimer);
 
             // Add ZWS character if details or state textboxes start a no-break space character
             foreach (var paramBox in new[] { textBoxDetails, textBoxState })
@@ -1177,7 +1270,7 @@ namespace CustomRPC
             }
 
             if ((TimestampType)settings.timestamps == TimestampType.LocalTime)
-                localTimeTimer.Start();
+                StartTimerIfActive(localTimeTimer);
 
             return true;
         }
@@ -1514,9 +1607,6 @@ namespace CustomRPC
         /// </summary>
         private void Quit(object sender, EventArgs e)
         {
-            if (client != null)
-                client.Dispose();
-
             if (Utils.SaveSettings())
                 Application.Exit();
         }
@@ -1994,10 +2084,10 @@ namespace CustomRPC
             textBoxID.BackColor = CurrentColors.BgTextFields;
             ConnectionManager.State = ConnectionState.Disconnected;
 
-            restartTimer.Stop();
-            localTimeTimer.Stop();
+            StopTimerIfActive(restartTimer);
+            StopTimerIfActive(localTimeTimer);
 
-            client.Dispose();
+            DisposeRpcClient();
 
             Analytics.TrackEvent("Disconnected");
         }
@@ -2008,9 +2098,9 @@ namespace CustomRPC
         private void Reconnect()
         {
             // Quick disconnect
-            restartTimer.Stop();
-            localTimeTimer.Stop();
-            client.Dispose();
+            StopTimerIfActive(restartTimer);
+            StopTimerIfActive(localTimeTimer);
+            DisposeRpcClient();
             textBoxID.BackColor = CurrentColors.BgTextFields;
 
             // Quick connect
