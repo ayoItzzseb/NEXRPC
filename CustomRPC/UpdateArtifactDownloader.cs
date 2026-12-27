@@ -9,6 +9,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace CustomRPC
@@ -141,8 +142,9 @@ namespace CustomRPC
             return selected;
         }
 
-        internal static async Task<string> GetAssetDigestAsync(long assetId)
+        internal static async Task<string> GetAssetDigestAsync(long assetId, CancellationToken cancellationToken = default(CancellationToken))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (assetId <= 0)
                 throw new InvalidDataException("The release asset identifier is invalid.");
 
@@ -152,7 +154,8 @@ namespace CustomRPC
             {
                 request.Headers.Accept.Clear();
                 request.Headers.Accept.ParseAdd("application/vnd.github+json");
-                using (HttpResponseMessage response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead))
+                using (HttpResponseMessage response = await Client.SendAsync(request,
+                    HttpCompletionOption.ResponseHeadersRead, cancellationToken))
                 {
                     if (response.StatusCode != HttpStatusCode.OK)
                         throw new HttpRequestException("GitHub did not return release asset metadata.");
@@ -161,12 +164,19 @@ namespace CustomRPC
                         && response.Content.Headers.ContentLength.Value > MaximumMetadataBytes)
                         throw new InvalidDataException("The release metadata response is too large.");
 
-                    byte[] body = await response.Content.ReadAsByteArrayAsync();
-                    if (body.Length > MaximumMetadataBytes)
-                        throw new InvalidDataException("The release metadata response is too large.");
-
-                    using (var stream = new MemoryStream(body))
+                    using (Stream source = await response.Content.ReadAsStreamAsync())
+                    using (var stream = new MemoryStream())
                     {
+                        byte[] buffer = new byte[8192];
+                        int bytesRead;
+                        while ((bytesRead = await source.ReadAsync(buffer, 0, buffer.Length, cancellationToken)) > 0)
+                        {
+                            if (stream.Length + bytesRead > MaximumMetadataBytes)
+                                throw new InvalidDataException("The release metadata response is too large.");
+                            stream.Write(buffer, 0, bytesRead);
+                        }
+
+                        stream.Position = 0;
                         var serializer = new DataContractJsonSerializer(typeof(ReleaseAssetMetadata));
                         var metadata = (ReleaseAssetMetadata)serializer.ReadObject(stream);
                         byte[] ignored;
@@ -179,8 +189,10 @@ namespace CustomRPC
         }
 
         internal static async Task<string> DownloadAndVerifyAsync(string downloadUrl, string expectedDigest,
-            long expectedSize, string extension, Action<int> progressChanged)
+            long expectedSize, string extension, Action<int> progressChanged,
+            CancellationToken cancellationToken = default(CancellationToken))
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if ((extension != ".exe" && extension != ".zip")
                 || expectedSize <= 0 || expectedSize > UpdateArtifactIntegrity.MaximumUpdateSizeBytes)
                 throw new InvalidDataException("The update package metadata is invalid or exceeds the size limit.");
@@ -204,7 +216,8 @@ namespace CustomRPC
                     {
                         request.Headers.Accept.Clear();
                         request.Headers.Accept.ParseAdd("application/octet-stream");
-                        using (HttpResponseMessage response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead))
+                        using (HttpResponseMessage response = await Client.SendAsync(request,
+                            HttpCompletionOption.ResponseHeadersRead, cancellationToken))
                         {
                             if (IsRedirect(response.StatusCode))
                             {
@@ -235,14 +248,14 @@ namespace CustomRPC
                                 byte[] buffer = new byte[81920];
                                 long totalBytes = 0;
                                 int bytesRead;
-                                while ((bytesRead = await source.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                                while ((bytesRead = await source.ReadAsync(buffer, 0, buffer.Length, cancellationToken)) > 0)
                                 {
                                     totalBytes += bytesRead;
                                     if (totalBytes > expectedSize || totalBytes > UpdateArtifactIntegrity.MaximumUpdateSizeBytes)
                                         throw new InvalidDataException("The downloaded package exceeds its expected size.");
 
                                     hash.TransformBlock(buffer, 0, bytesRead, buffer, 0);
-                                    await destination.WriteAsync(buffer, 0, bytesRead);
+                                    await destination.WriteAsync(buffer, 0, bytesRead, cancellationToken);
                                     if (progressChanged != null)
                                         progressChanged((int)Math.Min(100, totalBytes * 100L / expectedSize));
                                 }

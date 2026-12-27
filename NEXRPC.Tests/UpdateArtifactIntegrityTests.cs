@@ -4,6 +4,8 @@ using System;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace NEXRPC.Tests
 {
@@ -73,6 +75,21 @@ namespace NEXRPC.Tests
                 new Uri("http://release-assets.githubusercontent.com/download/asset")));
             Assert.IsFalse(UpdateArtifactIntegrity.IsAllowedRedirectUri(
                 new Uri("https://release-assets.githubusercontent.com:444/download/asset")));
+        }
+
+        [TestMethod]
+        public async Task UpdaterRequests_HonorPreCanceledTokensBeforeNetworkActivity()
+        {
+            using (var cancellation = new CancellationTokenSource())
+            {
+                cancellation.Cancel();
+
+                await Assert.ThrowsExceptionAsync<OperationCanceledException>(
+                    () => UpdateArtifactDownloader.GetAssetDigestAsync(1, cancellation.Token));
+                await Assert.ThrowsExceptionAsync<OperationCanceledException>(
+                    () => UpdateArtifactDownloader.DownloadAndVerifyAsync(
+                        null, null, 0, ".invalid", null, cancellation.Token));
+            }
         }
 
         [TestMethod]

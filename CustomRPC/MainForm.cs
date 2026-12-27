@@ -14,6 +14,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows.Forms;
 using Application = System.Windows.Forms.Application;
 using Button = System.Windows.Forms.Button;
@@ -118,6 +119,7 @@ namespace CustomRPC
         DiscordRpcClient client;
         private readonly ShutdownGate shutdownGate = new ShutdownGate();
         private readonly object shutdownLock = new object();
+        private readonly CancellationTokenSource shutdownCancellation = new CancellationTokenSource();
 
         /// <summary>
         /// List of presence buttons.
@@ -648,6 +650,7 @@ namespace CustomRPC
                 if (!shutdownGate.TryBeginShutdown())
                     return;
 
+                shutdownCancellation.Cancel();
                 restartTimer.Elapsed -= RestartTimer_Elapsed;
                 localTimeTimer.Elapsed -= LocalTimeTimer_Elapsed;
                 restartTimer.Stop();
@@ -713,13 +716,19 @@ namespace CustomRPC
         /// </summary>
         private async void CheckIfCrashed()
         {
-            if (!settings.crashReports || AppCenterSecret.Value == "{app secret}")
+            if (shutdownGate.IsShutdown || !settings.crashReports || AppCenterSecret.Value == "{app secret}")
                 return;
 
             if (!await Crashes.HasCrashedInLastSessionAsync())
                 return;
 
+            if (shutdownGate.IsShutdown)
+                return;
+
             var report = await Crashes.GetLastSessionCrashReportAsync();
+
+            if (shutdownGate.IsShutdown || report == null)
+                return;
 
             new ErrorReportViewer(report.StackTrace).ShowDialog();
         }
@@ -730,6 +739,9 @@ namespace CustomRPC
         /// <param name="manual"><see langword="True"/> if the user requested the check, <see langword="false"/> otherwise.</param>
         private async void CheckForUpdates(bool manual = false)
         {
+            if (shutdownGate.IsShutdown)
+                return;
+
             IReadOnlyList<Release> releases;
 
             // Fetching all releases
@@ -741,10 +753,16 @@ namespace CustomRPC
             catch (Exception e)
             {
                 // If there's no internet or Github is down, do nothing, unless it's a user requested update check
+                if (shutdownGate.IsShutdown)
+                    return;
+
                 if (manual)
                     MessageBox.Show(this, e.Message, Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
+
+            if (shutdownGate.IsShutdown)
+                return;
 
             if (releases == null || releases.Count == 0)
             {
@@ -794,6 +812,8 @@ namespace CustomRPC
                 MaximizeFromTray(); // ...make sure the app window is shown if it was minimized...
 
                 var messageBox = new UpdatePrompt(current, latest, changelog).ShowDialog(); // ...and show a dialog box telling there's an update
+                if (shutdownGate.IsShutdown)
+                    return;
 
                 if (messageBox == DialogResult.Yes)
                 {
@@ -822,9 +842,10 @@ namespace CustomRPC
         /// </summary>
         public async void DownloadAndInstallUpdate()
         {
-            if (latestRelease == null)
+            if (shutdownGate.IsShutdown || latestRelease == null)
                 return; // Probably shouldn't happen, but just in case
 
+            CancellationToken cancellationToken = shutdownCancellation.Token;
             // Check whether the application is installed or used as a portable app.
             bool portable = !Application.StartupPath.EndsWith("Roaming\\CustomRP", StringComparison.OrdinalIgnoreCase);
             ReleaseAsset selectedAsset = null;
@@ -834,11 +855,14 @@ namespace CustomRPC
             {
                 try
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     selectedAsset = UpdateArtifactDownloader.SelectAsset(latestRelease.Assets, portable);
-                    string expectedDigest = await UpdateArtifactDownloader.GetAssetDigestAsync(selectedAsset.Id);
+                    string expectedDigest = await UpdateArtifactDownloader.GetAssetDigestAsync(selectedAsset.Id, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
                     string extension = portable ? ".zip" : ".exe";
                     verifiedArtifactPath = await UpdateArtifactDownloader.DownloadAndVerifyAsync(
-                        selectedAsset.BrowserDownloadUrl, expectedDigest, selectedAsset.Size, extension, DownloadProgress);
+                        selectedAsset.BrowserDownloadUrl, expectedDigest, selectedAsset.Size, extension, DownloadProgress, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
 
                     if (!portable && !AuthenticodeVerifier.IsTrustedSigned(verifiedArtifactPath))
                         throw new InvalidDataException("The downloaded installer has an invalid Authenticode signature.");
@@ -877,6 +901,9 @@ namespace CustomRPC
                     }
                     verifiedArtifactPath = null;
 
+                    if (cancellationToken.IsCancellationRequested || shutdownGate.IsShutdown)
+                        return;
+
                     var result = MessageBox.Show(this, Strings.errorUpdateFailed, Strings.error, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1);
 
                     if (result == DialogResult.Yes)
@@ -898,7 +925,7 @@ namespace CustomRPC
         /// </summary>
         private void DownloadProgress(int percentage)
         {
-            if (IsDisposed || downloadUpdateToolStripMenuItem.IsDisposed)
+            if (shutdownGate.IsShutdown || IsDisposed || downloadUpdateToolStripMenuItem.IsDisposed)
                 return;
 
             downloadUpdateToolStripMenuItem.Text = percentage.ToString(CultureInfo.InvariantCulture) + "%";
@@ -1948,9 +1975,10 @@ namespace CustomRPC
         /// </summary>
         private async void FetchAssets(object sender, EventArgs e)
         {
-            if (fetchingAssets || (lastIDChecked == settings.id && nextAssetCheck.CompareTo(DateTime.Now) > 0))
+            if (shutdownGate.IsShutdown || fetchingAssets || (lastIDChecked == settings.id && nextAssetCheck.CompareTo(DateTime.Now) > 0))
                 return;
 
+            CancellationToken cancellationToken = shutdownCancellation.Token;
             lastIDChecked = settings.id;
 
             comboBoxLargeKey.Items.Clear();
@@ -1970,28 +1998,38 @@ namespace CustomRPC
                     ServicePointManager.Expect100Continue = true;
                     ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
 
-                    var res = await client.GetAsync($"https://discord.com/api/oauth2/applications/{settings.id}/assets");
-
-                    if (IsDisposed)
-                        return; // In case the form closed while we were fetching
-
-                    if (!res.IsSuccessStatusCode)
+                    using (var res = await client.GetAsync(
+                        $"https://discord.com/api/oauth2/applications/{settings.id}/assets", cancellationToken))
                     {
-                        MessageBox.Show(this, Strings.errorFetchingAssets + $"\n{(int)res.StatusCode} {res.ReasonPhrase}", Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        return;
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (shutdownGate.IsShutdown || IsDisposed)
+                            return;
+
+                        if (!res.IsSuccessStatusCode)
+                        {
+                            MessageBox.Show(this, Strings.errorFetchingAssets + $"\n{(int)res.StatusCode} {res.ReasonPhrase}", Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                            return;
+                        }
+
+                        var resList = await res.Content.ReadAsAsync<List<ImageAssets>>();
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (shutdownGate.IsShutdown || IsDisposed)
+                            return;
+
+                        resList.ForEach(asset =>
+                        {
+                            comboBoxLargeKey.Items.Add(asset.Name);
+                            comboBoxSmallKey.Items.Add(asset.Name);
+                        });
+
+                        nextAssetCheck = DateTime.Now.Add(new TimeSpan(0, 1, 0));
                     }
-
-                    var resList = await res.Content.ReadAsAsync<List<ImageAssets>>();
-                    resList.ForEach(asset =>
-                    {
-                        comboBoxLargeKey.Items.Add(asset.Name);
-                        comboBoxSmallKey.Items.Add(asset.Name);
-                    });
-
-                    nextAssetCheck = DateTime.Now.Add(new TimeSpan(0, 1, 0));
                 }
                 catch (Exception ex)
                 {
+                    if (shutdownGate.IsShutdown || cancellationToken.IsCancellationRequested)
+                        return;
+
                     MessageBox.Show(this, (Strings.errorFetchingAssets + $"\n{ex.Message}").Trim(), Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
                 finally
