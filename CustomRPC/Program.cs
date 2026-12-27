@@ -144,10 +144,39 @@ namespace CustomRPC
 
                 if (result == DialogResult.Yes)
                 {
-                    // I can't just do settings.Reset() since it will throw the same exception, so instead I have to delete the config file.
+                    // Preserve the user's original settings before removing the corrupt file so recovery remains possible.
                     string filename = (e.InnerException as ConfigurationErrorsException)?.Filename
                         ?? ConfigurationManager.OpenExeConfiguration(ConfigurationUserLevel.PerUserRoamingAndLocal).FilePath;
-                    File.Delete(filename);
+
+                    string backupPath;
+                    try
+                    {
+                        backupPath = SettingsRecovery.CreateCorruptSettingsBackup(filename);
+                    }
+                    catch (Exception backupException)
+                    {
+                        MessageBox.Show("NEXRP could not preserve the corrupt settings file, so it was not removed.\r\n\r\n"
+                            + backupException.Message, Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        ipcServer.Dispose();
+                        return;
+                    }
+
+                    try
+                    {
+                        File.Delete(filename);
+                    }
+                    catch (Exception deleteException)
+                    {
+                        MessageBox.Show("A settings recovery copy was saved to:\r\n" + backupPath
+                            + "\r\n\r\nNEXRP could not remove the corrupt settings file:\r\n" + deleteException.Message,
+                            Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        ipcServer.Dispose();
+                        return;
+                    }
+
+                    MessageBox.Show("A recovery copy of the previous settings was saved to:\r\n" + backupPath
+                        + "\r\n\r\nNEXRP will restart with default settings.", Strings.information,
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
                     AppMutex.Close();
                     Application.Restart();
                 }

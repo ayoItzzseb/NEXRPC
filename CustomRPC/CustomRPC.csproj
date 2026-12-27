@@ -106,6 +106,7 @@
     <Compile Include="PresetSettingsTransaction.cs" />
     <Compile Include="ShutdownGate.cs" />
     <Compile Include="SingleInstanceIpc.cs" />
+    <Compile Include="SettingsRecovery.cs" />
     <Compile Include="UpdateArtifactDownloader.cs" />
     <Compile Include="Themes.cs" />
     <Compile Include="ErrorReportViewer.cs">
