@@ -4,9 +4,9 @@ This roadmap turns the modernization brief into reviewable stages. Preserve usef
 
 ## Progress snapshot
 
-- **Development branch:** `nexrp/modernization`; latest verified source commit at this snapshot: `f2ebe50`.
+- **Development branch:** `nexrp/modernization`; latest verified implementation commit at this snapshot: `4ad42f3`.
 - **Baseline branch:** `main` remains at `ba4337d`; no release has been published.
-- **Latest verified Windows CI:** run `52049952564` for `f2ebe50` built the .NET Framework 4.8 solution and passed its test step. This is build/test evidence, not a manual WinForms, Discord, installer, or updater runtime test.
+- **Latest verified Windows CI:** run `52050465464` for `4ad42f351e405b980a31eb018ccb7f867a75937b` built the .NET Framework 4.8 solution and passed all 47 tests. This is build/test evidence, not a manual WinForms, Discord, installer, or updater runtime test.
 - **Environment limitation:** development is taking place in a Linux sandbox without .NET/MSBuild/Mono; Windows CI supplies build/test coverage. Interactive Windows runtime and installer verification remain open.
 
 ## Stage 0 — Baseline, audit, and safe workspace
@@ -20,7 +20,7 @@ This roadmap turns the modernization brief into reviewable stages. Preserve usef
 
 - [x] Bound crash-log write retries and remove the unawaited-delay busy-loop defect.
 - [x] Remove the synchronous Analytics-enabled-state read from MainForm construction.
-- [ ] Complete coordinated, idempotent shutdown. At verified `f2ebe50`, MainForm disposal stops/disposes timers and centralizes RPC disposal, and the IPC server is disposed in `Program.finally`; network operations are not yet cancelled or awaited. An unverified follow-up wires lifetime cancellation into updater and asset HTTP requests; other async continuations and Windows lifecycle-race checks remain open.
+- [ ] Complete coordinated, idempotent shutdown. At verified `4ad42f3`, MainForm disposal cancels updater and Discord asset HTTP requests, stops/disposes timers, centralizes RPC disposal, and the IPC server is disposed in `Program.finally`; late AppCenter/Octokit continuations are guarded before form updates. Some third-party calls cannot be cancelled or are not tracked/awaited; Windows lifecycle-race checks remain open.
 - [ ] Validate settings at load time and provide non-destructive recovery/backup rather than deleting a corrupt configuration without preserving it.
 - [ ] Replace broad exception swallowing with actionable, privacy-conscious diagnostics.
 - [ ] Verify connection state transitions, retry exhaustion/backoff, callback races, and form-lifetime behavior.
@@ -46,7 +46,7 @@ This roadmap turns the modernization brief into reviewable stages. Preserve usef
 - [ ] Add an explicit connection state model and tests for transitions, retry/backoff, cancellation, and shutdown races.
 - [x] Add focused persistence-failure rollback and atomic-export tests (5 tests).
 - [ ] Add settings migration/backup tests, timestamp edge cases, representative legacy `.crp` corpus round trips, and real updater transport/error cleanup tests.
-- [x] Add Windows CI that restores/builds the solution, runs MSTest via `dotnet vstest`, and uploads branch build output; run `52049952564` passed for `f2ebe50`.
+- [x] Add Windows CI that restores/builds the solution, runs MSTest via `dotnet vstest`, and uploads branch build output; run `52050465464` passed for `4ad42f3` (47 tests).
 - [ ] Add the missing automated scenarios above; passing focused CI is not equivalent to application/runtime acceptance.
 
 ## Stage 4 — NEXRP product identity and UX
