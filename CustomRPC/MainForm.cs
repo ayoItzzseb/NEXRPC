@@ -537,7 +537,7 @@ namespace CustomRPC
                     ctrl.BackColor = CurrentColors.BgTextFields;
                     ctrl.ForeColor = CurrentColors.TextColor;
                 }
-                else if (ctrl is Label || ctrl is CheckBox || ctrl is RadioButton || ctrl is GroupBox)
+                else if (ctrl is System.Windows.Forms.Label || ctrl is CheckBox || ctrl is RadioButton || ctrl is GroupBox)
                 {
                     ctrl.ForeColor = CurrentColors.TextColor;
                 }
