@@ -1,6 +1,5 @@
 using CustomRPC;
 using CustomRPC.Properties;
-using DiscordRPC;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using System;
 using System.Linq;
@@ -37,8 +36,8 @@ namespace NEXRPC.Tests
                 "language", "ignoreVersion", "pipe"
             }, changed.ToArray());
             Assert.AreEqual(string.Empty, settings.id);
-            Assert.AreEqual((int)ActivityType.Playing, settings.type);
-            Assert.AreEqual((int)StatusDisplayType.Name, settings.display);
+            Assert.AreEqual(0, settings.type);
+            Assert.AreEqual(0, settings.display);
             Assert.AreEqual((int)TimestampType.Custom, settings.timestamps);
             Assert.AreEqual(0m, settings.partySize);
             Assert.AreEqual(3m, settings.partyMax);
@@ -54,8 +53,8 @@ namespace NEXRPC.Tests
             var settings = new Settings
             {
                 id = "123456789012345678",
-                type = (int)ActivityType.Watching,
-                display = (int)StatusDisplayType.Details,
+                type = 0,
+                display = 0,
                 timestamps = (int)TimestampType.SincePresenceUpdate,
                 partySize = 2,
                 partyMax = 4,
@@ -68,7 +67,7 @@ namespace NEXRPC.Tests
 
             Assert.AreEqual(0, changed.Count);
             Assert.AreEqual("123456789012345678", settings.id);
-            Assert.AreEqual((int)ActivityType.Watching, settings.type);
+            Assert.AreEqual(0, settings.type);
             Assert.AreEqual((int)TimestampType.SincePresenceUpdate, settings.timestamps);
             Assert.AreEqual(2m, settings.partySize);
             Assert.AreEqual(4m, settings.partyMax);
