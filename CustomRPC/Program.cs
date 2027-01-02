@@ -132,10 +132,12 @@ namespace CustomRPC
             var settings = Properties.Settings.Default;
 
             string culture = "auto";
+            IList<string> repairedSettings;
 
             try
             {
-                // In case the settings file goes corrupt, trying to read any property will throw an exception.
+                // In case the settings file goes corrupt, reading or validating its values can throw.
+                repairedSettings = SettingsValidation.Normalize(settings);
                 culture = settings.language;
             }
             catch (ConfigurationErrorsException e)
@@ -183,6 +185,37 @@ namespace CustomRPC
 
                 ipcServer.Dispose();
                 return;
+            }
+
+            if (repairedSettings.Count > 0)
+            {
+                string settingsPath = ConfigurationManager.OpenExeConfiguration(
+                    ConfigurationUserLevel.PerUserRoamingAndLocal).FilePath;
+                string backupPath = null;
+                try
+                {
+                    if (File.Exists(settingsPath))
+                        backupPath = SettingsRecovery.CreateCorruptSettingsBackup(settingsPath);
+                    settings.Save();
+                }
+                catch (Exception repairException)
+                {
+                    string backupMessage = string.IsNullOrEmpty(backupPath)
+                        ? string.Empty : "\r\n\r\nRecovery copy: " + backupPath;
+                    MessageBox.Show("NEXRP found invalid saved settings but could not safely save their replacements. "
+                        + "The application will exit without starting.\r\n\r\n" + repairException.Message + backupMessage,
+                        Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    ipcServer.Dispose();
+                    return;
+                }
+
+                string recoveryMessage = "Invalid settings were replaced with safe defaults: "
+                    + string.Join(", ", repairedSettings) + ".";
+                recoveryMessage += string.IsNullOrEmpty(backupPath)
+                    ? "\r\n\r\nNo prior settings file required a recovery copy."
+                    : "\r\n\r\nA recovery copy was saved to:\r\n" + backupPath;
+                MessageBox.Show(recoveryMessage, Strings.information,
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
 
             if (culture != "auto")
