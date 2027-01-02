@@ -4,9 +4,9 @@ This roadmap turns the modernization brief into reviewable stages. Preserve usef
 
 ## Progress snapshot
 
-- **Development branch:** `nexrp/modernization`; latest verified implementation commit at this snapshot: `830f50c`.
+- **Development branch:** `nexrp/modernization`; latest verified implementation commit at this snapshot: `1c82863`.
 - **Baseline branch:** `main` remains at `ba4337d`; no release has been published.
-- **Latest verified Windows CI:** run `52050800953` for `830f50c905c982dc15cf030abc6120002251a7a5` built the .NET Framework 4.8 solution and passed all 49 tests. This is build/test evidence, not a manual WinForms, Discord, installer, or updater runtime test.
+- **Latest verified Windows CI:** run `53285793905` for `1c8286382dca3cb5eaf706a6db862f4cb923b486` built the .NET Framework 4.8 solution and passed all 52 tests. This is build/test evidence, not a manual WinForms, Discord, installer, or updater runtime test.
 - **Environment limitation:** development is taking place in a Linux sandbox without .NET/MSBuild/Mono; Windows CI supplies build/test coverage. Interactive Windows runtime and installer verification remain open.
 
 ## Stage 0 — Baseline, audit, and safe workspace
@@ -21,7 +21,7 @@ This roadmap turns the modernization brief into reviewable stages. Preserve usef
 - [x] Bound crash-log write retries and remove the unawaited-delay busy-loop defect.
 - [x] Remove the synchronous Analytics-enabled-state read from MainForm construction.
 - [ ] Complete coordinated, idempotent shutdown. At verified `4ad42f3`, MainForm disposal cancels updater and Discord asset HTTP requests, stops/disposes timers, centralizes RPC disposal, and the IPC server is disposed in `Program.finally`; late AppCenter/Octokit continuations are guarded before form updates. Some third-party calls cannot be cancelled or are not tracked/awaited; Windows lifecycle-race checks remain open.
-- [ ] Validate settings at load time and complete non-destructive recovery. Corrupt configuration is now copied to a bounded, unique backup before reset, with backup/delete failures leaving the original in place; per-setting validation and recovery UI/runtime checks remain open.
+- [ ] Validate settings at load time and complete non-destructive recovery. Startup now normalizes invalid IDs, enums, party sizes, custom timestamp ranges, cultures, ignored versions, pipe values, and null strings; it backs up the settings file before saving repairs. Corrupt-XML recovery also preserves a bounded backup. Remaining text-field bounds, schema/migration coverage, provider-failure cases, and recovery UI/runtime checks remain open.
 - [ ] Replace broad exception swallowing with actionable, privacy-conscious diagnostics.
 - [ ] Verify connection state transitions, retry exhaustion/backoff, callback races, and form-lifetime behavior.
 
@@ -45,8 +45,8 @@ This roadmap turns the modernization brief into reviewable stages. Preserve usef
 - [ ] Extract Discord RPC/presence, connection lifecycle, configuration, preset management, updater, logging, and diagnostics responsibilities from UI event handlers.
 - [ ] Add an explicit connection state model and tests for transitions, retry/backoff, cancellation, and shutdown races.
 - [x] Add focused persistence-failure rollback and atomic-export tests (5 tests).
-- [ ] Add remaining settings migration/rollback tests, timestamp edge cases, representative legacy `.crp` corpus round trips, and real updater transport/error cleanup tests; bounded corrupt-settings backup tests now pass.
-- [x] Add Windows CI that restores/builds the solution, runs MSTest via `dotnet vstest`, and uploads branch build output; run `52050800953` passed for `830f50c` (49 tests).
+- [ ] Add remaining settings migration/rollback tests, timestamp edge cases, representative legacy `.crp` corpus round trips, and real updater transport/error cleanup tests; corrupt-settings backup and settings-normalization tests now pass.
+- [x] Add Windows CI that restores/builds the solution, runs MSTest via `dotnet vstest`, and uploads branch build output; run `53285793905` passed for `1c82863` (52 tests).
 - [ ] Add the missing automated scenarios above; passing focused CI is not equivalent to application/runtime acceptance.
 
 ## Stage 4 — NEXRP product identity and UX
