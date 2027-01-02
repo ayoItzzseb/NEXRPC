@@ -83,6 +83,7 @@
     <Reference Include="System.Deployment" />
     <Reference Include="System.Drawing" />
     <Reference Include="System.Net.Http" />
+    <Reference Include="System.Runtime.Serialization" />
     <Reference Include="System.Windows.Forms" />
     <Reference Include="System.Xml" />
   </ItemGroup>
@@ -95,6 +96,19 @@
     </Compile>
     <Compile Include="AppCenterSecret.cs" />
     <Compile Include="ConnectionManager.cs" />
+    <Compile Include="HttpUrlValidator.cs" />
+    <Compile Include="PresetFileReader.cs" />
+    <Compile Include="PresetFileWriter.cs" />
+    <Compile Include="ProfileStore.cs" />
+    <Compile Include="ProfileManagerForm.cs">
+      <SubType>Form</SubType>
+    </Compile>
+    <Compile Include="PresetSettingsTransaction.cs" />
+    <Compile Include="ShutdownGate.cs" />
+    <Compile Include="SingleInstanceIpc.cs" />
+    <Compile Include="SettingsRecovery.cs" />
+    <Compile Include="SettingsValidation.cs" />
+    <Compile Include="UpdateArtifactDownloader.cs" />
     <Compile Include="Themes.cs" />
     <Compile Include="ErrorReportViewer.cs">
       <SubType>Form</SubType>

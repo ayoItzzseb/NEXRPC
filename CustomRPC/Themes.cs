@@ -8,6 +8,22 @@ namespace CustomRPC
     /// </summary>
     public static class CurrentColors
     {
+        public static Color AccentOrange => Properties.Settings.Default.darkMode
+            ? Color.FromArgb(255, 133, 51)
+            : Color.FromArgb(221, 92, 18);
+        public static Color AccentOrangeHover => Properties.Settings.Default.darkMode
+            ? Color.FromArgb(255, 153, 79)
+            : Color.FromArgb(230, 109, 45);
+        public static Color AccentPurple => Properties.Settings.Default.darkMode
+            ? Color.FromArgb(118, 77, 201)
+            : Color.FromArgb(111, 67, 196);
+        public static Color AccentPurpleHover => Properties.Settings.Default.darkMode
+            ? Color.FromArgb(129, 91, 207)
+            : Color.FromArgb(91, 49, 170);
+        public static Color ButtonText => Color.White;
+        public static Color BgMenu => Properties.Settings.Default.darkMode
+            ? Color.FromArgb(30, 31, 36)
+            : Color.FromArgb(246, 247, 249);
         public static Color BgInactive => Color.FromArgb(47, 49, 54);
         public static Color BgHover => Color.FromArgb(52, 55, 60);
         public static Color BgActive => Color.FromArgb(57, 60, 67);
@@ -51,6 +67,10 @@ namespace CustomRPC
 
     internal class DarkModeColorTable : ProfessionalColorTable
     {
+        public override Color ToolStripDropDownBackground => CurrentColors.BgMenu;
+        public override Color MenuBorder => CurrentColors.BgActive;
+        public override Color SeparatorDark => CurrentColors.BgActive;
+        public override Color SeparatorLight => CurrentColors.BgActive;
         public override Color MenuItemSelected => CurrentColors.BgHover;
         public override Color MenuItemPressedGradientBegin => CurrentColors.BgActive;
         public override Color MenuItemPressedGradientEnd => MenuItemPressedGradientBegin;
@@ -85,7 +105,9 @@ namespace CustomRPC
 
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
         {
-            e.ToolStrip.BackColor = CurrentColors.BgInactive;
+            e.ToolStrip.BackColor = e.ToolStrip is ToolStripDropDown
+                ? CurrentColors.BgMenu
+                : CurrentColors.BgInactive;
 
             base.OnRenderToolStripBackground(e);
         }
@@ -114,6 +136,8 @@ namespace CustomRPC
 
     internal class LightModeRenderer : ToolStripProfessionalRenderer
     {
+        public LightModeRenderer() : base(new LightModeColorTable()) { }
+
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
         {
             e.ToolStrip.BackColor = Color.FromArgb(242, 243, 245);
@@ -134,5 +158,17 @@ namespace CustomRPC
                 e.Item.Image.Tag = "light";
             }
         }
+    }
+
+    internal class LightModeColorTable : ProfessionalColorTable
+    {
+        public override Color ToolStripDropDownBackground => CurrentColors.BgMenu;
+        public override Color MenuBorder => Color.FromArgb(218, 221, 226);
+        public override Color MenuItemSelected => Color.FromArgb(232, 235, 242);
+        public override Color MenuItemSelectedGradientBegin => MenuItemSelected;
+        public override Color MenuItemSelectedGradientEnd => MenuItemSelected;
+        public override Color MenuItemPressedGradientBegin => Color.FromArgb(222, 225, 233);
+        public override Color MenuItemPressedGradientMiddle => MenuItemPressedGradientBegin;
+        public override Color MenuItemPressedGradientEnd => MenuItemPressedGradientBegin;
     }
 }

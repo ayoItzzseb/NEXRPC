@@ -14,8 +14,8 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Windows.Forms;
-using System.Xml.Serialization;
 using Application = System.Windows.Forms.Application;
 using Button = System.Windows.Forms.Button;
 using DButton = DiscordRPC.Button;
@@ -117,6 +117,9 @@ namespace CustomRPC
         /// Discord RPC Client.
         /// </summary>
         DiscordRpcClient client;
+        private readonly ShutdownGate shutdownGate = new ShutdownGate();
+        private readonly object shutdownLock = new object();
+        private readonly CancellationTokenSource shutdownCancellation = new CancellationTokenSource();
 
         /// <summary>
         /// List of presence buttons.
@@ -166,7 +169,7 @@ namespace CustomRPC
         /// <summary>
         /// GitHub client used for fetching all the releases of the app.
         /// </summary>
-        GitHubClient githubClient = new GitHubClient(new ProductHeaderValue("CustomRP"));
+        GitHubClient githubClient = new GitHubClient(new ProductHeaderValue("NEXRP"));
         /// <summary>
         /// Latest release of the app available for downloading.
         /// </summary>
@@ -258,6 +261,7 @@ namespace CustomRPC
         public MainForm(string preset)
         {
             InitializeComponent();
+            ConfigureProfileMenu();
 
             // Populating language related menu items
             Utils.LanguagesSetup(translatorsToolStripMenuItem, OpenPersonsPage, languageToolStripMenuItem, ChangeLanguage);
@@ -290,7 +294,8 @@ namespace CustomRPC
             startMinimizedToolStripMenuItem.Checked = settings.startMinimized;
             autoconnectToolStripMenuItem.Checked = settings.autoconnect;
             checkUpdatesToolStripMenuItem.Checked = settings.checkUpdates;
-            allowAnalyticsToolStripMenuItem.Checked = Analytics.IsEnabledAsync().Result;
+            allowAnalyticsToolStripMenuItem.Checked = settings.analytics;
+            allowCrashReportsToolStripMenuItem.Checked = settings.crashReports;
             darkModeToolStripMenuItem.Checked = settings.darkMode;
 
             // Helper function that recursively gets all DropDownItems
@@ -465,15 +470,7 @@ namespace CustomRPC
         /// </summary>
         protected override void WndProc(ref Message message)
         {
-            if (message.Msg == Program.WM_SHOWFIRSTINSTANCE)
-            {
-                MaximizeFromTray();
-            }
-            else if (message.Msg == Program.WM_IMPORTPRESET)
-            {
-                LoadPreset(File.ReadAllText(Program.IPCPath));
-            }
-            else if (message.Msg == 0x0016) // WM_ENDSESSION
+            if (message.Msg == 0x0016) // WM_ENDSESSION
             {
                 Utils.SaveSettings();
                 Application.Exit();
@@ -483,8 +480,39 @@ namespace CustomRPC
         }
 
         /// <summary>
+        /// Handles a validated request received from another process belonging to this user.
+        /// </summary>
+        public void HandleIpcRequest(IpcRequest request)
+        {
+            if (request == null || IsDisposed || shutdownGate.IsShutdown)
+                return;
+
+            if (InvokeRequired)
+            {
+                InvokeIfActive(() => HandleIpcRequest(request));
+                return;
+            }
+
+            if (request.ShouldActivate)
+                MaximizeFromTray();
+
+            if (request.PresetPath != null)
+                LoadPreset(request.PresetPath);
+        }
+
+        /// <summary>
         /// Sets up color scheme of the application.
         /// </summary>
+        private IEnumerable<Control> EnumerateControls(Control parent)
+        {
+            foreach (Control child in parent.Controls)
+            {
+                yield return child;
+                foreach (Control descendant in EnumerateControls(child))
+                    yield return descendant;
+            }
+        }
+
         private void ThemeSetup()
         {
             if (WinApi.UseImmersiveDarkMode(Handle))
@@ -499,19 +527,28 @@ namespace CustomRPC
             BackColor = CurrentColors.BgColor;
             ForeColor = CurrentColors.TextColor;
 
-            var allControls = Controls.Cast<Control>().Concat(flowLayoutPanelParty.Controls.Cast<Control>());
-
-            foreach (Control ctrl in allControls)
+            foreach (Control ctrl in EnumerateControls(this))
             {
                 if (ctrl is TextBox || ctrl is ComboBox || ctrl is NumericUpDown)
                 {
                     ctrl.BackColor = CurrentColors.BgTextFields;
                     ctrl.ForeColor = CurrentColors.TextColor;
                 }
-
-                if (ctrl is Panel panel && panel.Name.StartsWith("panelSeparator"))
-                    panel.BackColor = CurrentColors.TextColor;
+                else if (ctrl is System.Windows.Forms.Label || ctrl is CheckBox || ctrl is RadioButton || ctrl is GroupBox)
+                {
+                    ctrl.ForeColor = CurrentColors.TextColor;
+                }
+                else if (ctrl is Panel panel)
+                {
+                    panel.BackColor = panel.Name.StartsWith("panelSeparator")
+                        ? CurrentColors.AccentPurple
+                        : CurrentColors.BgColor;
+                }
             }
+
+            menuStrip.BackColor = CurrentColors.BgMenu;
+            statusStrip.BackColor = CurrentColors.BgMenu;
+            toolStripStatusLabelStatus.ForeColor = CurrentColors.TextColor;
 
             switch (ConnectionManager.State)
             {
@@ -528,16 +565,116 @@ namespace CustomRPC
                     break;
             }
 
-            if (settings.darkMode)
+            ToolStripManager.Renderer = settings.darkMode
+                ? (ToolStripRenderer)new DarkModeRenderer()
+                : new LightModeRenderer();
+
+            StyleActionButton(buttonConnect, CurrentColors.AccentOrange, CurrentColors.AccentOrangeHover);
+            StyleActionButton(buttonUpdatePresence, CurrentColors.AccentPurple, CurrentColors.AccentPurpleHover);
+            buttonDisconnect.FlatStyle = FlatStyle.Flat;
+            buttonDisconnect.FlatAppearance.BorderColor = CurrentColors.BgActive;
+            buttonDisconnect.FlatAppearance.MouseOverBackColor = settings.darkMode
+                ? CurrentColors.BgHover
+                : Color.FromArgb(215, 218, 224);
+            buttonDisconnect.FlatAppearance.MouseDownBackColor = settings.darkMode
+                ? CurrentColors.BgActive
+                : Color.FromArgb(202, 206, 214);
+            buttonDisconnect.BackColor = settings.darkMode ? CurrentColors.BgInactive : Color.FromArgb(230, 232, 236);
+            buttonDisconnect.ForeColor = CurrentColors.TextColor;
+        }
+
+        private static void StyleActionButton(Button button, Color background, Color hover)
+        {
+            button.FlatStyle = FlatStyle.Flat;
+            button.FlatAppearance.BorderSize = 0;
+            button.FlatAppearance.MouseOverBackColor = hover;
+            button.FlatAppearance.MouseDownBackColor = background;
+            button.BackColor = background;
+            button.ForeColor = background == CurrentColors.AccentOrange
+                ? Color.FromArgb(28, 22, 18)
+                : CurrentColors.ButtonText;
+        }
+
+        private void ConfigureProfileMenu()
+        {
+            var profileItem = new ToolStripMenuItem("Profiles…")
             {
-                ToolStripManager.Renderer = new DarkModeRenderer();
-                buttonConnect.FlatStyle = buttonDisconnect.FlatStyle = buttonUpdatePresence.FlatStyle = FlatStyle.Flat;
-            }
-            else
+                Name = "profilesToolStripMenuItem"
+            };
+            profileItem.Click += ManageProfiles;
+            fileToolStripMenuItem.DropDownItems.Insert(3, new ToolStripSeparator());
+            fileToolStripMenuItem.DropDownItems.Insert(4, profileItem);
+        }
+
+        private void InvokeIfActive(MethodInvoker action)
+        {
+            if (action == null || shutdownGate.IsShutdown || IsDisposed || !IsHandleCreated)
+                return;
+
+            try
             {
-                ToolStripManager.Renderer = new LightModeRenderer();
-                buttonConnect.FlatStyle = buttonDisconnect.FlatStyle = buttonUpdatePresence.FlatStyle = FlatStyle.Standard;
+                BeginInvoke(new MethodInvoker(() =>
+                {
+                    if (!shutdownGate.IsShutdown && !IsDisposed)
+                        action();
+                }));
             }
+            catch (InvalidOperationException)
+            {
+                // The form can lose its handle between the check and BeginInvoke.
+            }
+        }
+
+        private void StartTimerIfActive(Timer timer)
+        {
+            lock (shutdownLock)
+            {
+                if (!shutdownGate.IsShutdown)
+                    timer.Start();
+            }
+        }
+
+        private void StopTimerIfActive(Timer timer)
+        {
+            lock (shutdownLock)
+            {
+                if (!shutdownGate.IsShutdown)
+                    timer.Stop();
+            }
+        }
+
+        private void ShutdownResources()
+        {
+            lock (shutdownLock)
+            {
+                if (!shutdownGate.TryBeginShutdown())
+                    return;
+
+                shutdownCancellation.Cancel();
+                restartTimer.Elapsed -= RestartTimer_Elapsed;
+                localTimeTimer.Elapsed -= LocalTimeTimer_Elapsed;
+                restartTimer.Stop();
+                restartTimer.Dispose();
+                localTimeTimer.Stop();
+                localTimeTimer.Dispose();
+
+                DisposeRpcClient();
+            }
+        }
+
+        private void DisposeRpcClient()
+        {
+            var activeClient = client;
+            client = null;
+            if (activeClient == null)
+                return;
+
+            activeClient.OnPresenceUpdate -= ClientOnPresenceUpdate;
+            activeClient.OnError -= ClientOnError;
+            activeClient.OnConnectionFailed -= ClientOnConnFailed;
+            activeClient.OnReady -= ClientOnReady;
+            if (!activeClient.IsDisposed)
+                activeClient.Dispose();
         }
 
         /// <summary>
@@ -545,10 +682,13 @@ namespace CustomRPC
         /// </summary>
         private void RestartTimer_Elapsed(object sender, System.Timers.ElapsedEventArgs e)
         {
+            if (shutdownGate.IsShutdown)
+                return;
+
             if (restartAttemptsLeft == 0)
             {
                 restartAttemptsLeft = -1;
-                Invoke(new MethodInvoker(() => Disconnect()));
+                InvokeIfActive(() => Disconnect());
                 return;
             }
 
@@ -557,7 +697,7 @@ namespace CustomRPC
 
             restartAttemptsLeft--;
 
-            Invoke(new MethodInvoker(() => Connect()));
+            InvokeIfActive(() => Connect());
         }
 
         /// <summary>
@@ -565,7 +705,10 @@ namespace CustomRPC
         /// </summary>
         private void LocalTimeTimer_Elapsed(object sender, System.Timers.ElapsedEventArgs e)
         {
-            Invoke(new MethodInvoker(() => SetPresence()));
+            if (shutdownGate.IsShutdown)
+                return;
+
+            InvokeIfActive(() => SetPresence());
         }
 
         /// <summary>
@@ -573,10 +716,19 @@ namespace CustomRPC
         /// </summary>
         private async void CheckIfCrashed()
         {
+            if (shutdownGate.IsShutdown || !settings.crashReports || AppCenterSecret.Value == "{app secret}")
+                return;
+
             if (!await Crashes.HasCrashedInLastSessionAsync())
                 return;
 
+            if (shutdownGate.IsShutdown)
+                return;
+
             var report = await Crashes.GetLastSessionCrashReportAsync();
+
+            if (shutdownGate.IsShutdown || report == null)
+                return;
 
             new ErrorReportViewer(report.StackTrace).ShowDialog();
         }
@@ -587,22 +739,40 @@ namespace CustomRPC
         /// <param name="manual"><see langword="True"/> if the user requested the check, <see langword="false"/> otherwise.</param>
         private async void CheckForUpdates(bool manual = false)
         {
+            if (shutdownGate.IsShutdown)
+                return;
+
             IReadOnlyList<Release> releases;
 
             // Fetching all releases
             try
             {
-                releases = await githubClient.Repository.Release.GetAll("maximmax42", "Discord-CustomRP");
-                latestRelease = releases[0];
+                releases = await githubClient.Repository.Release.GetAll(
+                    UpdateArtifactDownloader.RepositoryOwner, UpdateArtifactDownloader.RepositoryName);
             }
             catch (Exception e)
             {
                 // If there's no internet or Github is down, do nothing, unless it's a user requested update check
+                if (shutdownGate.IsShutdown)
+                    return;
+
                 if (manual)
                     MessageBox.Show(this, e.Message, Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
 
+            if (shutdownGate.IsShutdown)
+                return;
+
+            if (releases == null || releases.Count == 0)
+            {
+                latestRelease = null;
+                if (manual)
+                    MessageBox.Show(this, Strings.noUpdatesFound, Strings.information, MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1);
+                return;
+            }
+
+            latestRelease = releases[0];
             string latestStr = latestRelease.TagName;
 
             if (latestStr == settings.ignoreVersion && !manual)
@@ -642,6 +812,8 @@ namespace CustomRPC
                 MaximizeFromTray(); // ...make sure the app window is shown if it was minimized...
 
                 var messageBox = new UpdatePrompt(current, latest, changelog).ShowDialog(); // ...and show a dialog box telling there's an update
+                if (shutdownGate.IsShutdown)
+                    return;
 
                 if (messageBox == DialogResult.Yes)
                 {
@@ -670,28 +842,49 @@ namespace CustomRPC
         /// </summary>
         public async void DownloadAndInstallUpdate()
         {
-            if (latestRelease == null)
+            if (shutdownGate.IsShutdown || latestRelease == null)
                 return; // Probably shouldn't happen, but just in case
 
-            // Check whether the application is installed or used as a portable app
-            int fileType = Application.StartupPath.EndsWith("Roaming\\CustomRP") ? 0 : 1; // 0 is exe, 1 is zip
-
-            var wc = new WebClient();
-            var exec = Path.Combine(Path.GetTempPath(), Path.ChangeExtension(
-                Path.GetRandomFileName(), Path.GetExtension(latestRelease.Assets[fileType].Name)));
-
-            wc.DownloadProgressChanged += DownloadProgress;
+            CancellationToken cancellationToken = shutdownCancellation.Token;
+            // Check whether the application is installed or used as a portable app.
+            bool portable = !Application.StartupPath.EndsWith("Roaming\\CustomRP", StringComparison.OrdinalIgnoreCase);
+            ReleaseAsset selectedAsset = null;
+            string verifiedArtifactPath = null;
 
             while (true)
             {
                 try
                 {
-                    await wc.DownloadFileTaskAsync(latestRelease.Assets[fileType].BrowserDownloadUrl, exec);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    selectedAsset = UpdateArtifactDownloader.SelectAsset(latestRelease.Assets, portable);
+                    string expectedDigest = await UpdateArtifactDownloader.GetAssetDigestAsync(selectedAsset.Id, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
+                    string extension = portable ? ".zip" : ".exe";
+                    verifiedArtifactPath = await UpdateArtifactDownloader.DownloadAndVerifyAsync(
+                        selectedAsset.BrowserDownloadUrl, expectedDigest, selectedAsset.Size, extension, DownloadProgress, cancellationToken);
+                    cancellationToken.ThrowIfCancellationRequested();
 
-                    if (fileType == 1) // Open up app's folder for ease of manual update
-                        Process.Start(Application.StartupPath);
+                    if (!portable && !AuthenticodeVerifier.IsTrustedSigned(verifiedArtifactPath))
+                        throw new InvalidDataException("The downloaded installer has an invalid Authenticode signature.");
 
-                    Process.Start(exec);
+                    if (portable)
+                    {
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = "explorer.exe",
+                            Arguments = "/select,\"" + verifiedArtifactPath + "\"",
+                            UseShellExecute = true
+                        });
+                    }
+                    else
+                    {
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = verifiedArtifactPath,
+                            WorkingDirectory = Application.StartupPath,
+                            UseShellExecute = false
+                        });
+                    }
 
                     Application.Exit();
                     break;
@@ -700,19 +893,24 @@ namespace CustomRPC
                 {
                     try
                     {
-                        if (File.Exists(exec))
-                            File.Delete(exec);
+                        if (!string.IsNullOrEmpty(verifiedArtifactPath) && File.Exists(verifiedArtifactPath))
+                            File.Delete(verifiedArtifactPath);
                     }
                     catch
                     {
                     }
+                    verifiedArtifactPath = null;
+
+                    if (cancellationToken.IsCancellationRequested || shutdownGate.IsShutdown)
+                        return;
 
                     var result = MessageBox.Show(this, Strings.errorUpdateFailed, Strings.error, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Error, MessageBoxDefaultButton.Button1);
 
                     if (result == DialogResult.Yes)
                         continue;
-                    else if (result == DialogResult.No)
-                        Utils.OpenInBrowser(latestRelease.Assets[fileType].BrowserDownloadUrl);
+                    else if (result == DialogResult.No && selectedAsset != null)
+                        Utils.OpenInBrowser("https://github.com/" + UpdateArtifactDownloader.RepositoryOwner + "/"
+                            + UpdateArtifactDownloader.RepositoryName + "/releases/latest");
 
                     downloadUpdateToolStripMenuItem.Enabled = true;
                     downloadUpdateToolStripMenuItem.Text = res.GetString("downloadUpdateToolStripMenuItem.Text");
@@ -725,9 +923,12 @@ namespace CustomRPC
         /// <summary>
         /// Provides visual feedback for downloading.
         /// </summary>
-        private void DownloadProgress(object sender, DownloadProgressChangedEventArgs e)
+        private void DownloadProgress(int percentage)
         {
-            downloadUpdateToolStripMenuItem.Text = e.ProgressPercentage.ToString() + "%";
+            if (shutdownGate.IsShutdown || IsDisposed || downloadUpdateToolStripMenuItem.IsDisposed)
+                return;
+
+            downloadUpdateToolStripMenuItem.Text = percentage.ToString(CultureInfo.InvariantCulture) + "%";
         }
 
         /// <summary>
@@ -736,10 +937,12 @@ namespace CustomRPC
         /// <returns><see langword="False"/> if ID isn't set or something happened when establishing the connection, otherwise <see langword="true"/>.</returns>
         private bool Init()
         {
+            if (shutdownGate.IsShutdown)
+                return false;
+
             string id = settings.id != "" ? settings.id : defaultID;
 
-            if (client != null && !client.IsDisposed)
-                client.Dispose(); // This stuff needs proper disposal
+            DisposeRpcClient();
 
             client = new DiscordRpcClient(id, (int)settings.pipe); // Assigning the ID
             client.OnPresenceUpdate += ClientOnPresenceUpdate;
@@ -757,15 +960,22 @@ namespace CustomRPC
         /// </summary>
         private void ClientOnPresenceUpdate(object sender, DiscordRPC.Message.PresenceMessage args)
         {
-            var presence = client.CurrentPresence;
+            if (shutdownGate.IsShutdown)
+                return;
+
+            var activeClient = client;
+            if (activeClient == null || activeClient.IsDisposed)
+                return;
+
+            var presence = activeClient.CurrentPresence;
 
             ConnectionManager.State = ConnectionState.Connected;
 
-            Invoke(new MethodInvoker(() =>
+            InvokeIfActive(() =>
             {
                 textBoxID.BackColor = CurrentColors.BgTextFieldsSuccess;
                 toolStripStatusLabelStatus.Text = Strings.statusConnected;
-            }));
+            });
 
             // This only tracks whether or not the presence has those parameters set, not their content
             Analytics.TrackEvent("Updated presence", new Dictionary<string, string> {
@@ -776,7 +986,7 @@ namespace CustomRPC
                 { "Buttons", buttonsList.Count.ToString() }
             });
 
-            restartTimer.Stop();
+            StopTimerIfActive(restartTimer);
         }
 
         /// <summary>
@@ -784,9 +994,12 @@ namespace CustomRPC
         /// </summary>
         private void ClientOnError(object sender, DiscordRPC.Message.ErrorMessage args)
         {
+            if (shutdownGate.IsShutdown)
+                return;
+
             ConnectionManager.State = ConnectionState.Error;
 
-            Invoke(new MethodInvoker(() =>
+            InvokeIfActive(() =>
             {
                 if (buttonConnect.Enabled) // Ignore if the user disconnected before connection was established
                     return;
@@ -795,12 +1008,12 @@ namespace CustomRPC
                 toolStripStatusLabelStatus.Text = Strings.statusError;
                 if (args.Code != DiscordRPC.Message.ErrorCode.UnknownError)
                     MessageBox.Show(this, args.Message, Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
-            }));
+            });
 
             if (ConnectionManager.HasChanged()) // Ignore repeated calls caused by auto reconnect
                 Analytics.TrackEvent("Connection error");
 
-            restartTimer.Start();
+            StartTimerIfActive(restartTimer);
         }
 
         /// <summary>
@@ -808,21 +1021,24 @@ namespace CustomRPC
         /// </summary>
         private void ClientOnConnFailed(object sender, DiscordRPC.Message.ConnectionFailedMessage args)
         {
-            Invoke(new MethodInvoker(() =>
+            if (shutdownGate.IsShutdown)
+                return;
+
+            InvokeIfActive(() =>
             {
                 if (buttonConnect.Enabled) // Ignore if the user disconnected before connection was established
                     return;
 
                 textBoxID.BackColor = CurrentColors.BgTextFieldsError;
                 toolStripStatusLabelStatus.Text = Strings.statusConnectionFailed;
-            }));
+            });
 
             ConnectionManager.State = ConnectionState.Error;
 
             if (ConnectionManager.HasChanged()) // Ignore repeated calls caused by auto reconnect
                 Analytics.TrackEvent("Connection failed");
 
-            restartTimer.Start();
+            StartTimerIfActive(restartTimer);
         }
 
         /// <summary>
@@ -830,10 +1046,17 @@ namespace CustomRPC
         /// </summary>
         private void ClientOnReady(object sender, DiscordRPC.Message.ReadyMessage args)
         {
-            Invoke(new MethodInvoker(() =>
+            if (shutdownGate.IsShutdown)
+                return;
+
+            var activeClient = client;
+            if (activeClient == null || activeClient.IsDisposed)
+                return;
+
+            InvokeIfActive(() =>
             {
-                toolStripStatusLabelUsername.Text = client.CurrentUser.Username;
-                trayIcon.Text = $"{res.GetString("trayIcon.Text")}{(Program.IsSecondInstance ? " (2)" : "")}\n{client.CurrentUser.Username}";
+                toolStripStatusLabelUsername.Text = activeClient.CurrentUser.Username;
+                trayIcon.Text = $"{res.GetString("trayIcon.Text")}{(Program.IsSecondInstance ? " (2)" : "")}\n{activeClient.CurrentUser.Username}";
 
                 buttonUpdatePresence.Enabled = true;
 
@@ -841,7 +1064,7 @@ namespace CustomRPC
                 toolStripStatusLabelStatus.Text = Strings.statusUpdatingPresence;
 
                 SetPresence();
-            }));
+            });
         }
 
         /// <summary>
@@ -853,7 +1076,7 @@ namespace CustomRPC
             if (client == null || client.IsDisposed)
                 return false;
 
-            localTimeTimer.Stop();
+            StopTimerIfActive(localTimeTimer);
 
             // Add ZWS character if details or state textboxes start a no-break space character
             foreach (var paramBox in new[] { textBoxDetails, textBoxState })
@@ -915,30 +1138,17 @@ namespace CustomRPC
 
             string ProcessURL(string url, int maxLength)
             {
-                if (string.IsNullOrEmpty(url))
-                    return url;
+                string normalized;
+                if (!HttpUrlValidator.TryNormalize(url, maxLength, out normalized))
+                    throw new InvalidOperationException(Strings.errorInvalidURL);
 
-                if (!url.Contains("://"))
-                    url = "https://" + url;
-
-                try
-                {
-                    if (Uri.TryCreate(url, UriKind.Absolute, out tempUri))
-                        url = tempUri.AbsoluteUri.Replace(tempUri.Host, tempUri.IdnHost);
-                }
-                catch
-                {
-                    // Sometimes TryCreate throws errors, even when it's not supposed to, so we can just let it fail quietly
-                }
-
-                return url.Substring(0, Math.Min(maxLength, url.Length));
+                return normalized;
             }
-
-            settings.detailsURL = ProcessURL(settings.detailsURL, textBoxDetailsURL.MaxLength);
-            settings.stateURL = ProcessURL(settings.stateURL, textBoxStateURL.MaxLength);
 
             try
             {
+                settings.detailsURL = ProcessURL(settings.detailsURL, textBoxDetailsURL.MaxLength);
+                settings.stateURL = ProcessURL(settings.stateURL, textBoxStateURL.MaxLength);
                 rp.DetailsUrl = settings.detailsURL;
                 rp.StateUrl = settings.stateURL;
             }
@@ -1010,14 +1220,13 @@ namespace CustomRPC
 
             buttonsList.Clear();
 
-            settings.button1URL = ProcessURL(settings.button1URL, textBoxButton1URL.MaxLength);
-            settings.button2URL = ProcessURL(settings.button2URL, textBoxButton2URL.MaxLength);
-
-            Utils.SaveSettings();
-
             // This try block technically isn't necessary, except if you screw up URL field processing (ask me how I know)
             try
             {
+                settings.button1URL = ProcessURL(settings.button1URL, textBoxButton1URL.MaxLength);
+                settings.button2URL = ProcessURL(settings.button2URL, textBoxButton2URL.MaxLength);
+                Utils.SaveSettings();
+
                 if (settings.button1Text != "" && settings.button1URL != "")
                     buttonsList.Add(new DButton()
                     {
@@ -1088,7 +1297,7 @@ namespace CustomRPC
             }
 
             if ((TimestampType)settings.timestamps == TimestampType.LocalTime)
-                localTimeTimer.Start();
+                StartTimerIfActive(localTimeTimer);
 
             return true;
         }
@@ -1235,6 +1444,59 @@ namespace CustomRPC
             checkBoxTimestampEnd.Checked = false;
         }
 
+        private void ManageProfiles(object sender, EventArgs e)
+        {
+            string previousApplicationId = settings.id ?? string.Empty;
+            bool wasConnected = buttonDisconnect.Enabled;
+
+            using (var dialog = new ProfileManagerForm())
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK || !dialog.PresenceChanged)
+                    return;
+            }
+
+            try
+            {
+                ProfileStoreRuntime.ApplyActiveProfile(settings);
+                RefreshProfileControls();
+
+                if (wasConnected)
+                {
+                    if (previousApplicationId != (settings.id ?? string.Empty))
+                        Reconnect();
+                    else
+                        SetPresence();
+                }
+            }
+            catch (Exception exception)
+            {
+                MessageBox.Show(this, "The selected profile could not be applied." + Environment.NewLine + Environment.NewLine + exception.Message,
+                    Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void RefreshProfileControls()
+        {
+            foreach (Control control in EnumerateControls(this))
+            {
+                foreach (Binding binding in control.DataBindings)
+                    binding.ReadValue();
+            }
+
+            comboBoxType.SelectedValue = (ActivityType)settings.type;
+            comboBoxDisplay.SelectedValue = (StatusDisplayType)settings.display;
+            switch ((TimestampType)settings.timestamps)
+            {
+                case TimestampType.SinceLastConnection: radioButtonLastConnection.Checked = true; break;
+                case TimestampType.SincePresenceUpdate: radioButtonPresence.Checked = true; break;
+                case TimestampType.SinceStartup: radioButtonStartTime.Checked = true; break;
+                case TimestampType.LocalTime: radioButtonLocalTime.Checked = true; break;
+                case TimestampType.Custom: radioButtonCustom.Checked = true; break;
+            }
+            tableLayoutPanelCustomTimestamps.Enabled = radioButtonCustom.Checked;
+            dateTimePickerTimestampEnd.Enabled = checkBoxTimestampEnd.Checked;
+        }
+
         /// <summary>
         /// Base function for loading a preset.
         /// </summary>
@@ -1243,37 +1505,12 @@ namespace CustomRPC
         {
             try
             {
-                var xs = new XmlSerializer(typeof(Preset)); // Using XML here because... why not? Settings are already saved in XML
-                var preset = (Preset)xs.Deserialize(file);
+                Preset preset = PresetFileReader.Read(file);
 
                 bool wasConnected = buttonDisconnect.Enabled;
-                bool isNewID = settings.id != preset.ID;
-
-                settings.id = preset.ID ?? "";
-                settings.type = preset.Type;
-                settings.display = preset.Display;
-                settings.name = preset.Name ?? "";
-                settings.details = preset.Details ?? "";
-                settings.detailsURL = preset.DetailsURL ?? "";
-                settings.state = preset.State ?? "";
-                settings.stateURL = preset.StateURL ?? "";
-                settings.partySize = preset.PartySize;
-                settings.partyMax = preset.PartyMax;
-                settings.timestamps = preset.Timestamps;
-                settings.customTimestamp = preset.CustomTimestamp;
-                settings.customTimestampEndEnabled = preset.CustomTimestampEndEnabled;
-                settings.customTimestampEnd = preset.CustomTimestampEnd;
-                settings.largeKey = preset.LargeKey ?? "";
-                settings.largeText = preset.LargeText ?? "";
-                settings.largeURL = preset.LargeURL ?? "";
-                settings.smallKey = preset.SmallKey ?? "";
-                settings.smallText = preset.SmallText ?? "";
-                settings.smallURL = preset.SmallURL ?? "";
-                settings.button1Text = preset.Button1Text ?? "";
-                settings.button1URL = preset.Button1URL ?? "";
-                settings.button2Text = preset.Button2Text ?? "";
-                settings.button2URL = preset.Button2URL ?? "";
-                Utils.SaveSettings();
+                bool isNewID = settings.id != (preset.ID ?? "");
+                if (!PresetSettingsTransaction.Apply(settings, preset, Utils.SaveSettings))
+                    return;
 
                 comboBoxType.SelectedValue = (ActivityType)settings.type;
                 comboBoxDisplay.SelectedValue = (StatusDisplayType)settings.display;
@@ -1297,9 +1534,10 @@ namespace CustomRPC
                 else
                     SetPresence();
             }
-            catch
+            catch (Exception ex)
             {
-                MessageBox.Show(Strings.errorInvalidPresetFile, Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(Strings.errorInvalidPresetFile + Environment.NewLine + Environment.NewLine + ex.Message,
+                    Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
             {
@@ -1351,7 +1589,6 @@ namespace CustomRPC
         /// </summary>
         private void SavePreset(object sender, EventArgs e)
         {
-            var xs = new XmlSerializer(typeof(Preset));
             var presetFile = new SaveFileDialog()
             {
                 Filter = "CustomRP Preset|*.crp"
@@ -1364,36 +1601,7 @@ namespace CustomRPC
             {
                 try
                 {
-                    using (var file = presetFile.OpenFile())
-                    {
-                        xs.Serialize(file, new Preset()
-                        {
-                            ID = settings.id,
-                            Type = settings.type,
-                            Display = settings.display,
-                            Name = settings.name,
-                            Details = settings.details,
-                            DetailsURL = settings.detailsURL,
-                            State = settings.state,
-                            StateURL = settings.stateURL,
-                            PartySize = (int)settings.partySize,
-                            PartyMax = (int)settings.partyMax,
-                            Timestamps = settings.timestamps,
-                            CustomTimestamp = settings.customTimestamp,
-                            CustomTimestampEndEnabled = settings.customTimestampEndEnabled,
-                            CustomTimestampEnd = settings.customTimestampEnd,
-                            LargeKey = settings.largeKey,
-                            LargeText = settings.largeText,
-                            LargeURL = settings.largeURL,
-                            SmallKey = settings.smallKey,
-                            SmallText = settings.smallText,
-                            SmallURL = settings.smallURL,
-                            Button1Text = settings.button1Text,
-                            Button1URL = settings.button1URL,
-                            Button2Text = settings.button2Text,
-                            Button2URL = settings.button2URL,
-                        });
-                    }
+                    PresetFileWriter.Write(presetFile.FileName, PresetSettingsTransaction.CreatePreset(settings));
 
                     Analytics.TrackEvent("Saved a preset");
 
@@ -1426,9 +1634,6 @@ namespace CustomRPC
         /// </summary>
         private void Quit(object sender, EventArgs e)
         {
-            if (client != null)
-                client.Dispose();
-
             if (Utils.SaveSettings())
                 Application.Exit();
         }
@@ -1466,6 +1671,11 @@ namespace CustomRPC
                 case "allowAnalytics":
                     settings.analytics = setting.Checked;
                     Analytics.SetEnabledAsync(setting.Checked);
+                    break;
+                case "allowCrashReports":
+                    settings.crashReports = setting.Checked;
+                    if (AppCenterSecret.Value != "{app secret}")
+                        Crashes.SetEnabledAsync(setting.Checked);
                     break;
                 case "darkMode":
                     settings.darkMode = setting.Checked;
@@ -1765,9 +1975,10 @@ namespace CustomRPC
         /// </summary>
         private async void FetchAssets(object sender, EventArgs e)
         {
-            if (fetchingAssets || (lastIDChecked == settings.id && nextAssetCheck.CompareTo(DateTime.Now) > 0))
+            if (shutdownGate.IsShutdown || fetchingAssets || (lastIDChecked == settings.id && nextAssetCheck.CompareTo(DateTime.Now) > 0))
                 return;
 
+            CancellationToken cancellationToken = shutdownCancellation.Token;
             lastIDChecked = settings.id;
 
             comboBoxLargeKey.Items.Clear();
@@ -1787,28 +1998,38 @@ namespace CustomRPC
                     ServicePointManager.Expect100Continue = true;
                     ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
 
-                    var res = await client.GetAsync($"https://discord.com/api/oauth2/applications/{settings.id}/assets");
-
-                    if (IsDisposed)
-                        return; // In case the form closed while we were fetching
-
-                    if (!res.IsSuccessStatusCode)
+                    using (var res = await client.GetAsync(
+                        $"https://discord.com/api/oauth2/applications/{settings.id}/assets", cancellationToken))
                     {
-                        MessageBox.Show(this, Strings.errorFetchingAssets + $"\n{(int)res.StatusCode} {res.ReasonPhrase}", Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        return;
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (shutdownGate.IsShutdown || IsDisposed)
+                            return;
+
+                        if (!res.IsSuccessStatusCode)
+                        {
+                            MessageBox.Show(this, Strings.errorFetchingAssets + $"\n{(int)res.StatusCode} {res.ReasonPhrase}", Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                            return;
+                        }
+
+                        var resList = await res.Content.ReadAsAsync<List<ImageAssets>>();
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (shutdownGate.IsShutdown || IsDisposed)
+                            return;
+
+                        resList.ForEach(asset =>
+                        {
+                            comboBoxLargeKey.Items.Add(asset.Name);
+                            comboBoxSmallKey.Items.Add(asset.Name);
+                        });
+
+                        nextAssetCheck = DateTime.Now.Add(new TimeSpan(0, 1, 0));
                     }
-
-                    var resList = await res.Content.ReadAsAsync<List<ImageAssets>>();
-                    resList.ForEach(asset =>
-                    {
-                        comboBoxLargeKey.Items.Add(asset.Name);
-                        comboBoxSmallKey.Items.Add(asset.Name);
-                    });
-
-                    nextAssetCheck = DateTime.Now.Add(new TimeSpan(0, 1, 0));
                 }
                 catch (Exception ex)
                 {
+                    if (shutdownGate.IsShutdown || cancellationToken.IsCancellationRequested)
+                        return;
+
                     MessageBox.Show(this, (Strings.errorFetchingAssets + $"\n{ex.Message}").Trim(), Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
                 finally
@@ -1901,10 +2122,10 @@ namespace CustomRPC
             textBoxID.BackColor = CurrentColors.BgTextFields;
             ConnectionManager.State = ConnectionState.Disconnected;
 
-            restartTimer.Stop();
-            localTimeTimer.Stop();
+            StopTimerIfActive(restartTimer);
+            StopTimerIfActive(localTimeTimer);
 
-            client.Dispose();
+            DisposeRpcClient();
 
             Analytics.TrackEvent("Disconnected");
         }
@@ -1915,9 +2136,9 @@ namespace CustomRPC
         private void Reconnect()
         {
             // Quick disconnect
-            restartTimer.Stop();
-            localTimeTimer.Stop();
-            client.Dispose();
+            StopTimerIfActive(restartTimer);
+            StopTimerIfActive(localTimeTimer);
+            DisposeRpcClient();
             textBoxID.BackColor = CurrentColors.BgTextFields;
 
             // Quick connect

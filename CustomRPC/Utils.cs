@@ -14,12 +14,6 @@ namespace CustomRPC
     /// </remarks>
     public static class WinApi
     {
-        [DllImport("user32")]
-        public static extern int RegisterWindowMessage(string message);
-
-        [DllImport("user32")]
-        public static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wparam, IntPtr lparam);
-
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
@@ -1193,13 +1187,35 @@ namespace CustomRPC
         /// <returns><see langword="True"/> if settings were saved properly, <see langword="false"/> otherwise.</returns>
         public static bool SaveSettings()
         {
+            ProfileRecord previousProfile = null;
+            bool profileSnapshotWritten = false;
             try
             {
-                Properties.Settings.Default.Save();
+                var settings = Properties.Settings.Default;
+                if (ProfileStoreRuntime.Store != null)
+                {
+                    previousProfile = ProfileStoreRuntime.Store.ActiveProfile;
+                    ProfileStoreRuntime.Store.UpdatePreset(previousProfile.Id, PresetSettingsTransaction.CreatePreset(settings));
+                    profileSnapshotWritten = true;
+                }
+
+                settings.Save();
                 return true;
             }
             catch (Exception ex)
             {
+                if (profileSnapshotWritten && previousProfile != null)
+                {
+                    try
+                    {
+                        ProfileStoreRuntime.Store.UpdatePreset(previousProfile.Id, previousProfile.Preset);
+                    }
+                    catch (Exception rollbackException)
+                    {
+                        ex = new AggregateException("Settings persistence failed and the profile snapshot rollback also failed.", ex, rollbackException);
+                    }
+                }
+
                 MessageBox.Show($"{Strings.errorSavingSettings} {ex.Message}", Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return false;
             }
@@ -1211,29 +1227,30 @@ namespace CustomRPC
         /// <param name="url">The URL to open.</param>
         public static void OpenInBrowser(string url)
         {
-            bool success = false;
+            string normalized;
+            if (!HttpUrlValidator.TryNormalize(url, 4096, out normalized))
+            {
+                MessageBox.Show(MainForm.ActiveForm, Strings.errorOpeningURL, Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
 
             try
             {
-                Process.Start("explorer", url);
-                success = true;
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = normalized,
+                    UseShellExecute = true
+                });
+                return;
             }
             catch { }
-
-            if (success)
-                return;
 
             try
             {
-                Process.Start(url);
-                success = true;
+                Clipboard.SetText(normalized);
             }
             catch { }
 
-            if (success)
-                return;
-
-            Clipboard.SetText(url);
             MessageBox.Show(MainForm.ActiveForm, Strings.errorOpeningURL, Strings.error, MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 

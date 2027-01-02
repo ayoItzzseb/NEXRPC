@@ -259,6 +259,9 @@
   <data name="allowAnalyticsToolStripMenuItem.Text" xml:space="preserve">
     <value>Allow Analytics</value>
   </data>
+  <data name="allowCrashReportsToolStripMenuItem.Text" xml:space="preserve">
+    <value>Allow Crash Reports</value>
+  </data>
   <data name="toolStripSeparatorSettings2.Size" type="System.Drawing.Size, System.Drawing">
     <value>168, 6</value>
   </data>
@@ -2753,6 +2756,12 @@ To take effect, both fields should be more than 0.</value>
     <value>allowAnalyticsToolStripMenuItem</value>
   </data>
   <data name="&gt;&gt;allowAnalyticsToolStripMenuItem.Type" xml:space="preserve">
+    <value>System.Windows.Forms.ToolStripMenuItem, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </data>
+  <data name="&gt;&gt;allowCrashReportsToolStripMenuItem.Name" xml:space="preserve">
+    <value>allowCrashReportsToolStripMenuItem</value>
+  </data>
+  <data name="&gt;&gt;allowCrashReportsToolStripMenuItem.Type" xml:space="preserve">
     <value>System.Windows.Forms.ToolStripMenuItem, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="&gt;&gt;toolStripSeparatorSettings2.Name" xml:space="preserve">
